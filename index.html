@@ -9,7 +9,7 @@
 <title>Penyusun JKS Frozen RDI</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
 /* required styles */
 
@@ -941,7 +941,9 @@ dialog.dlg::backdrop { background: rgba(10,20,26,.45); }
 .seg-desc { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; min-height: 3em; }
 details#mapping > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: var(--surface-2); font-size: 13px; font-weight: 600; }
 details#mapping > summary::-webkit-details-marker { display: none; }
-details#mapping > summary .ms { font-weight: 500; font-size: 12px; }
+details#mapping > summary .ms { font-weight: 500; font-size: 12px; text-align: right; }
+details#mapping > summary > span:first-child { white-space: nowrap; }
+body.m-fix .import-note { display: none; }
 details#mapping > summary .ms.ok { color: var(--ok); } details#mapping > summary .ms.bad { color: var(--bad); }
 details#mapping[open] > summary { margin-bottom: 8px; }
 .adv { margin-top: 12px; }
@@ -950,11 +952,137 @@ details#mapping[open] > summary { margin-bottom: 8px; }
 .adv > summary::before { content: "▸ "; } .adv[open] > summary::before { content: "▾ "; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 520px) { .map-grid, .sgroup { grid-template-columns: minmax(0, 1fr); } #map { height: 420px; } }
+
+/* ===== tampilan profesional: satu keluarga huruf (Plus Jakarta Sans), palet dingin khas frozen, aksen kuning untuk tombol utama ===== */
+:root {
+  --bg: #f2f6f9; --surface: #ffffff; --surface-2: #eef3f7; --ink: #102233; --muted: #5b6b7a; --line: #dde5ec;
+  --accent: #1d5c99; --accent-ink: #ffffff; --accent-soft: #e4eef8; --go: #f5b400; --go-ink: #102233;
+  --ok: #1e7f4f; --ok-soft: #e3f3ea; --warn: #a86a12; --warn-soft: #fbf0db; --bad: #c2412d; --bad-soft: #fbe6e2;
+  --map-bg: #e9eff4; --grid: rgba(16,34,51,.05);
+  --f-display: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-body: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "Plus Jakarta Sans", system-ui, sans-serif;
+  --r: 12px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c1823; --surface: #13212e; --surface-2: #192a39; --ink: #e6eef5; --muted: #95a8b8; --line: #263a4b;
+  --accent: #6fa8e0; --accent-ink: #0c1823; --accent-soft: #1b3249; --go: #f5b400; --go-ink: #102233;
+  --ok: #5cc48c; --ok-soft: #153526; --warn: #e5ac52; --warn-soft: #3a2c14; --bad: #ef7a66; --bad-soft: #3d1f1a;
+  --map-bg: #15232f; --grid: rgba(230,238,245,.05); } }
+:root[data-theme="dark"] {
+  --bg: #0c1823; --surface: #13212e; --surface-2: #192a39; --ink: #e6eef5; --muted: #95a8b8; --line: #263a4b;
+  --accent: #6fa8e0; --accent-ink: #0c1823; --accent-soft: #1b3249; --go: #f5b400; --go-ink: #102233;
+  --ok: #5cc48c; --ok-soft: #153526; --warn: #e5ac52; --warn-soft: #3a2c14; --bad: #ef7a66; --bad-soft: #3d1f1a;
+  --map-bg: #15232f; --grid: rgba(230,238,245,.05); }
+body { font-family: var(--f-body); font-size: 14.5px; letter-spacing: -0.003em; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+.wrap { padding-block: 0 56px; }
+
+/* kepala halaman */
+header.top { align-items: center; padding: 18px 0; margin-bottom: 28px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand-mark { color: var(--accent); flex: none; }
+h1 { font-family: var(--f-display); font-stretch: normal; font-weight: 800; font-size: 24px; letter-spacing: -0.02em; line-height: 1.15; }
+h1 small { display: block; font-family: var(--f-body); text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 500; color: var(--muted); margin: 2px 0 0; order: 2; }
+.privacy { font-size: 12.5px; max-width: 46ch; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px 7px 10px; align-items: center; }
+.privacy .dot { margin-top: 0; }
+
+/* pilihan mode */
+.start { margin-bottom: 28px; }
+.start-q { font-family: var(--f-display); font-stretch: normal; font-size: 22px; font-weight: 800; letter-spacing: -0.015em; margin-bottom: 14px; }
+.modes { gap: 14px; }
+.modes button { border: 1.5px solid var(--line); border-radius: 16px; padding: 20px 20px 20px 18px; background: var(--surface); }
+.modes button svg { color: var(--accent); width: 34px; height: 34px; padding: 6px; border-radius: 10px; background: var(--accent-soft); box-sizing: content-box; }
+.modes button b { font-family: var(--f-display); font-stretch: normal; font-size: 17.5px; font-weight: 700; letter-spacing: -0.01em; }
+.modes button span { font-size: 13.5px; }
+.modes button em { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 700; background: var(--accent); color: var(--accent-ink); top: 12px; right: 12px; }
+.modes button:hover { border-color: var(--accent); }
+.modes button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+.modes button[aria-pressed="true"] svg { background: var(--accent); color: #fff; }
+
+/* panel */
+.layout { gap: 24px; }
+@media (min-width: 1120px) { .layout { grid-template-columns: 380px minmax(0, 1fr); } }
+.side, .main, #out { gap: 18px; }
+.panel { border-radius: 16px; padding: 20px; border-color: var(--line); box-shadow: 0 1px 2px rgba(16,34,51,.04); }
+.panel > h2 { font-family: var(--f-display); font-stretch: normal; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 14px; align-items: center; }
+.panel > h2 .hint { font-size: 12.5px; font-weight: 500; }
+.step { font-family: var(--f-body); font-size: 12.5px; font-weight: 700; color: #fff; background: var(--accent); border: 0; border-radius: 999px; width: 24px; height: 24px; line-height: 24px; padding: 0; text-align: center; flex: none; }
+.panel h3 { text-transform: none; letter-spacing: 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.hint { font-size: 13px; }
+
+/* unggah file */
+.drop { border: 1.5px dashed #b8c7d4; border-radius: 14px; padding: 26px 16px; background: var(--surface-2); }
+.drop strong { font-size: 15px; margin-bottom: 4px; }
+.drop:hover, .drop.over, .drop:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+
+/* tombol */
+.btn { border-radius: 10px; font-weight: 600; padding: 9px 14px; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { color: var(--accent-ink); filter: brightness(1.07); }
+.btn.big { font-family: var(--f-display); font-stretch: normal; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; padding: 15px; border-radius: 14px; background: var(--go); border-color: var(--go); color: var(--go-ink); box-shadow: 0 2px 0 #c99400; }
+.btn.big:hover { color: var(--go-ink); filter: brightness(1.04); }
+.btn.big:disabled { background: var(--surface-2); border-color: var(--line); color: var(--muted); box-shadow: none; }
+.btn.xl-export { border-radius: 12px; }
+.btn.xl-export:hover { color: #fff; }
+.btn:focus-visible, select:focus-visible, input:focus-visible, .modes button:focus-visible, .setsum > div.clk:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* isian */
+select, input[type=number], input[type=time], input[type=text] { border-radius: 9px; padding: 8px 10px; font-size: 14px; }
+input[type=number], input[type=time] { font-family: var(--f-body); }
+.field label { font-size: 12.5px; font-weight: 500; }
+
+/* ringkasan pengaturan & cek data */
+.setsum > div { padding: 10px 8px; margin: 0 -8px; }
+.setsum > div.clk dd::after { color: var(--accent); }
+.ck-head { border-radius: 12px; padding: 14px 16px; }
+.check { border-radius: 9px; }
+.check b { font-family: var(--f-body); font-weight: 700; }
+details.fold > summary, .adv > summary { font-weight: 600; }
+details#mapping > summary { border-radius: 10px; padding: 10px 12px; }
+.fileinfo { border-radius: 10px; }
+.fileinfo .tag { font-family: var(--f-body); }
+
+/* angka & tabel */
+.kpi { border-radius: 12px; padding: 12px 14px; }
+.kpi .l { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; }
+.kpi .v { font-family: var(--f-display); font-stretch: normal; font-weight: 800; letter-spacing: -0.02em; }
+th { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+th:first-child { border-radius: 8px 0 0 8px; } th:last-child { border-radius: 0 8px 8px 0; }
+td.n, th.n { font-family: var(--f-body); }
+.pill { border-radius: 999px; font-weight: 700; }
+.kls { font-family: var(--f-body); border-radius: 6px; }
+
+/* matriks */
+.mrow.head { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; }
+.cell { font-family: var(--f-body); font-weight: 600; border-radius: 6px; }
+.cell i { font-weight: 500; }
+
+/* peta */
+#map { border-radius: 14px; }
+.maplegend button { border-radius: 10px; }
+.gcell { border-radius: 14px; }
+.restop { border-left: 0; background: linear-gradient(0deg, var(--surface), var(--surface)) padding-box; box-shadow: inset 4px 0 0 #1d6f42, 0 1px 2px rgba(16,34,51,.04); }
+.restop b { font-family: var(--f-display); font-stretch: normal; font-weight: 800; font-size: 17px; letter-spacing: -0.01em; }
+
+/* jendela pengaturan */
+dialog.dlg { border-radius: 18px; }
+.dlg-head h2 { font-family: var(--f-display); font-stretch: normal; font-weight: 800; letter-spacing: -0.015em; }
+.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.dlg-foot { border-radius: 0 0 18px 18px; }
+.seg { border-radius: 12px; }
+.seg label { border-radius: 9px; }
+.toast { border-radius: 12px; font-weight: 600; }
+.busy div { border-radius: 14px; }
+@media (max-width: 860px) { header.top { padding: 14px 0; margin-bottom: 20px; } .privacy { border-radius: 12px; } h1 { font-size: 21px; } .start-q { font-size: 19px; } }
 </style>
 
 <div class="wrap">
   <header class="top">
-    <h1><small>RDI Frozen · Standar JKS · V1</small>Penyusun JKS Frozen RDI</h1>
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="currentColor"/><path d="M11 28c4-1 5-6 9-8s6-5 9-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.1 5"/><circle cx="11" cy="28" r="3.2" fill="#fff"/><circle cx="29" cy="11" r="3.2" fill="#F5B400"/></svg>
+      <h1>Penyusun JKS<small>Jadwal kunjungan salesman frozen food RDI</small></h1>
+    </div>
     <p class="privacy"><span class="dot"></span><span><b>Data diproses di browser ini saja.</b> File toko dan omset tidak dikirim ke server mana pun.</span></p>
   </header>
 
@@ -1025,7 +1153,9 @@ details#mapping[open] > summary { margin-bottom: 8px; }
         <strong>Belum ada JKS yang ditampilkan</strong>
         <span class="only-build">Upload file toko (atau pakai data contoh), cek pengaturan, lalu tekan <b>Susun JKS</b>.<br>
         Hasilnya: ringkasan beban per salesman, matriks 24 jalur per salesman, peta rute, dan file Excel.</span>
-        <span class="only-edit">Upload JKS yang sudah kamu susun, cek pencocokan kolom, lalu tekan <b>Tampilkan JKS untuk diedit</b>.<br>
+        <span class="only-fix">Upload JKS yang sudah ada, pilih tingkat perbaikan, lalu tekan <b>Perbaiki JKS otomatis</b>.<br>
+        Hasilnya: perbandingan sebelum dan sesudah, daftar toko yang dipindah, peta, dan file Excel.</span>
+        <span class="only-edit only-plainedit">Upload JKS yang sudah kamu susun, cek pencocokan kolom, lalu tekan <b>Tampilkan JKS untuk diedit</b>.<br>
         Aplikasi tidak menyusun ulang: JKS tampil apa adanya di peta dan matriks, lalu bisa diedit dan diekspor.</span>
       </section>
       <div id="out" hidden>
@@ -3107,6 +3237,8 @@ function setMode(edit, fix) {
   state.editMode = edit; state.fixMode = !!fix;
   document.body.classList.toggle('m-edit', edit); document.body.classList.toggle('m-fix', !!fix);
   renderSetSum();
+  // hasil mode sebelumnya disembunyikan supaya tidak tertukar dengan JKS yang baru diupload
+  $('out').hidden = true; $('empty').hidden = false; if (state.fix) { state.fix = null; $('p-fixres').hidden = true; }
   $('mode-build').setAttribute('aria-pressed', String(!edit)); $('mode-edit').setAttribute('aria-pressed', String(edit && !fix)); $('mode-fix').setAttribute('aria-pressed', String(!!fix));
   if (wasEdit && edit) { if (state.editPrep) { $('btn-show').disabled = !state.editPrep.stores.length; $('btn-fix').disabled = !state.editPrep.stores.length; } return; }
   $('data-title').textContent = edit ? 'Data JKS' : 'Data toko';
