@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="Web app untuk menyusun, memperbaiki, dan mengedit jadwal kunjungan salesman (JKS) dari file Excel daftar toko. Pengguna memilih mode, mengunggah file, lalu melihat pembagian salesman, hari, dan rute di peta dan matriks jalur, dan mengekspor hasilnya ke Excel. Mirip perencana rute atau territory planner.">
 </head>
 <body>
 
@@ -882,6 +883,10 @@ tr.click { cursor: pointer; } tr.click td:first-child { white-space: nowrap; } t
 .btn.xl-export:active { transform: translateY(1px); box-shadow: none; }
 .restop { border-left: 4px solid #1d6f42; }
 .setsum > div.clk { cursor: pointer; border-radius: 6px; }
+.saran { margin-top: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.saran small { color: var(--muted); }
+.ns-res { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+.ns-res table { font-size: 12.5px; } .ns-res td, .ns-res th { padding: 5px 4px; } .ns-res .btn.mini { padding: 3px 7px; }
 .setsum > div.clk:hover { background: var(--surface-2); }
 .setsum > div.clk dd::after { content: "ubah"; float: right; font-size: 11.5px; font-weight: 600; color: var(--accent); margin-left: 8px; }
 @media (min-width: 1500px) { .two:not(.one) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
@@ -1101,7 +1106,7 @@ dialog.dlg { border-radius: 18px; }
         <h2><span class="step">1</span><span id="data-title">Data toko</span></h2>
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="Pilih file Excel atau CSV">
           <strong>Pilih atau seret file Excel / CSV</strong>
-          <span class="only-build">Kolom wajib: kode, nama, titik (lat/long atau link Google Maps), omset, kelas toko</span>
+          <span class="only-build">Kolom wajib: kode, nama, titik (lat/long atau link Google Maps), kelas toko. Omset boleh dikosongkan.</span>
           <span class="only-edit">Kolom wajib: kode, nama, titik, salesman, hari (Senin–Sabtu atau R01–R06), jenis kunjungan (M1 / M2C13 / M2C24). File JKS dari sistem dan file ekspor aplikasi ini juga bisa.</span>
         </div>
         <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
@@ -1122,6 +1127,7 @@ dialog.dlg { border-radius: 18px; }
         <h2><span class="step">2</span>Pengaturan</h2>
         <p class="hint only-edit" style="margin:-4px 0 10px">Dipakai untuk menghitung jam check-in dan menandai jalur yang lewat batas. Pembagian toko tidak diubah.</p>
         <dl class="setsum" id="setsum"></dl>
+        <div class="ns-res only-build" id="ns-res" hidden></div>
         <div class="setbtns"><button class="btn" type="button" id="btn-set">Ubah pengaturan</button></div>
       </section>
 
@@ -1284,7 +1290,7 @@ dialog.dlg { border-radius: 18px; }
           </div>
           <div data-tab="zona" class="sgroup">
             <div class="gt">Zona &amp; jumlah toko per hari</div>
-            <p class="tabnote">Zona ditentukan dari jarak jalan toko ke depo. Kapasitas dan minimal toko per hari berbeda per zona.</p>
+            <p class="tabnote">Zona ditentukan dari jarak jalan toko ke depo. Kapasitas dan minimal toko per hari berbeda per zona; satu jalur memakai batas zona tokonya yang paling jauh. Jam check-in terakhir tetap dicek.</p>
             <div class="field"><label for="s-zoneNear">Dekat sampai</label><div class="unit"><input type="number" min="1" id="s-zoneNear"><em>km</em></div></div>
             <div class="field"><label for="s-zoneMid">Sedang sampai</label><div class="unit"><input type="number" min="1" id="s-zoneMid"><em>km</em></div></div>
             <div class="zonebar" id="zonebar"></div>
@@ -1335,7 +1341,7 @@ dialog.dlg { border-radius: 18px; }
     nSales: 4,
     start: 8 * 60 + 30,     // 08.30 berangkat dari kantor/depo
     lastCheckin: 16 * 60,   // 16.00
-    svc: 25,                // menit di toko
+    svc: 17,                // menit di toko (time study joint visit Nov 2026)
     rest: 30,               // istirahat
     restAt: 12 * 60,        // istirahat diambil saat tiba >= 12.00
     days: 6, weeks: 4,
@@ -1930,7 +1936,7 @@ dialog.dlg { border-radius: 18px; }
         const vis = g.reduce((a, p) => a + p.freq / W, 0);
         let near = Infinity; g.forEach(p => { if (p.distKm < near) near = p.distKm; });
         const ds = g.map(p => p.distKm).sort((a, b) => a - b);
-        const cap = c.capOf(c.zoneOf(ds[Math.floor(ds.length / 2)]));
+        const cap = c.capOf(c.zoneOf(ds[ds.length - 1]));
         const tmin = g.reduce((a, p) => a + (p.freq / W) * (c.svc + p.intra) * dm(p), 0) + c.travel(near) + c.rest;
         return Math.max(vis / cap, tmin / (c.lastCheckin - c.start + c.svc));
       };
@@ -1948,8 +1954,8 @@ dialog.dlg { border-radius: 18px; }
     const key = (s, w, d) => s + '|' + w + '|' + d;
     const weeksOf = st => st.freq >= 4 ? [0, 1, 2, 3].slice(0, W) : st.freq === 2 ? (st.phase === 0 ? [0, 2] : [1, 3]) : st.freq === 1 ? [st.ntWeek] : [0, 1, 2, 3];
     const members = (s, w, d) => stores.filter(x => x.sales === s && x.day === d && weeksOf(x).includes(w));
-    const routeCap = list => { if (!list.length) return c.capNear; const ds = list.map(x => x.distKm).sort((a, b) => a - b); return c.capOf(c.zoneOf(ds[Math.floor(ds.length / 2)])); };
-    const routeMin = list => { if (!list.length) return c.minNear; const ds = list.map(x => x.distKm).sort((a, b) => a - b); return c.minOf(c.zoneOf(ds[Math.floor(ds.length / 2)])); };
+    const routeCap = list => { if (!list.length) return c.capNear; const ds = list.map(x => x.distKm).sort((a, b) => a - b); return c.capOf(c.zoneOf(ds[ds.length - 1])); };
+    const routeMin = list => { if (!list.length) return c.minNear; const ds = list.map(x => x.distKm).sort((a, b) => a - b); return c.minOf(c.zoneOf(ds[ds.length - 1])); };
     const rebuild = (s, w, d) => { const list = members(s, w, d); const ord = orderRoute(list, c); const sc = schedule(ord, c); R.set(key(s, w, d), { s, w, d, order: ord, sc, cap: routeCap(list), min: routeMin(list) }); };
     for (let s = 0; s < S; s++) for (let w = 0; w < W; w++) for (let d = 0; d < Dn; d++) rebuild(s, w, d);
 
@@ -2283,8 +2289,8 @@ dialog.dlg { border-radius: 18px; }
     for (let s = 0; s < c.nSales; s++) for (let w = 0; w < c.weeks; w++) for (let d = 0; d < c.days; d++) {
       const list = stores.filter(x => x.sales === s && x.day === d && weeksOf(x).includes(w));
       const ds = list.map(x => x.distKm).sort((a, b) => a - b);
-      const cap = list.length ? c.capOf(c.zoneOf(ds[Math.floor(ds.length / 2)])) : c.capNear;
-      const min = list.length ? c.minOf(c.zoneOf(ds[Math.floor(ds.length / 2)])) : c.minNear;
+      const cap = list.length ? c.capOf(c.zoneOf(ds[ds.length - 1])) : c.capNear;
+      const min = list.length ? c.minOf(c.zoneOf(ds[ds.length - 1])) : c.minNear;
       const order = orderRoute(list, c);
       R.set(key(s, w, d), { s, w, d, order, sc: schedule(order, c), cap, min });
     }
@@ -2637,7 +2643,7 @@ function renderSetSum() {
   const jenis = v('basis') === 'ec' ? `Dari rata-rata EC · M1 jika EC ≥ ${esc(v('ecM1'))}` : 'Dari kelas toko';
   const wil = [$('s-atomize').checked && 'atom', $('s-gapAware').checked && 'hindari celah', $('s-kecBlock').checked && 'blok kecamatan'].filter(Boolean).join(' · ') || 'standar';
   const rows = [];
-  if (!edit) rows.push(['Salesman', `<span class="stepper"><button type="button" id="ns-dn" aria-label="Kurangi salesman">−</button><output id="ns-v">${esc(v('nSales'))}</output><button type="button" id="ns-up" aria-label="Tambah salesman">+</button></span>`]);
+  if (!edit) { const sg = saranSales(); rows.push(['Salesman', `<span class="stepper"><button type="button" id="ns-dn" aria-label="Kurangi salesman">−</button><output id="ns-v">${esc(v('nSales'))}</output><button type="button" id="ns-up" aria-label="Tambah salesman">+</button></span>` + (sg ? `<div class="saran">Perkiraan kebutuhan: <b>${sg.n} salesman</b> <small>(${nf1(sg.need)} dari hitungan beban)</small><button type="button" class="btn mini" id="ns-cek">Cari jumlah yang pas</button></div>` : '')]); }
   rows.push(['Depo', isDef ? 'Bandung Selatan <small>(nilai awal)</small>' : `${esc((+v('depotLat')).toFixed(4))}, ${esc((+v('depotLng')).toFixed(4))}`]);
   rows.push(['Jam kerja', `${v('days')} hari · berangkat dari kantor ${esc(v('start'))}<br>Check-in terakhir maks ${esc(v('lastCheckin'))} <small>· ${esc(v('svc'))} mnt/toko</small>`]);
   rows.push(['Toko per hari', `Maksimal ${esc(v('capNear'))} / ${esc(v('capMid'))} / ${esc(v('capFar'))}<br>Minimal ${esc(v('minNear'))} / ${esc(v('minMid'))} / ${esc(v('minFar'))} <small>(dekat / sedang / jauh)</small>`]);
@@ -2649,7 +2655,65 @@ function renderSetSum() {
   if (!edit) {
     const step = d => { const n = Math.max(1, Math.min(30, (+v('nSales') || 1) + d)); $('s-nSales').value = n; $('s-nSales').dispatchEvent(new Event('change', { bubbles: true })); renderSetSum(); };
     $('ns-dn').onclick = () => step(-1); $('ns-up').onclick = () => step(1);
+    if ($('ns-cek')) $('ns-cek').onclick = cariSales;
   }
+}
+// ---------- saran jumlah salesman ----------
+let saranCache = { key: '', val: null };
+function saranSales() {
+  if (state.editMode || !state.valid || !state.valid.stores.length) return null;
+  let cfg; try { cfg = readForm(); } catch (e) { return null; }
+  const key = state.valid.stores.length + '|' + state.valid.stores[0].kode + '|' + state.valid.stores[state.valid.stores.length - 1].kode + '|' + JSON.stringify(Object.assign({}, cfg, { nSales: 0 }));
+  if (saranCache.key === key) return saranCache.val;
+  let val = null;
+  try {
+    const c = JKS.makeCtx(cfg); const st = state.valid.stores.map(x => { const y = Object.assign({}, x); delete y.fixFreq; return y; });
+    JKS._prep(st, c);
+    const need = st.reduce((a, x) => a + (x.wt || 0), 0) / c.days;
+    val = { need, n: Math.max(1, Math.ceil(need * 1.05 - 0.05)) };
+  } catch (e) { console.error(e); }
+  saranCache = { key, val }; return val;
+}
+function cariSales() {
+  const sg = saranSales(); if (!sg) return;
+  const cfg0 = readForm(); const tried = new Map();
+  const metr = R => { const a = R.routes.filter(r => r.order.length), c = R.cfg; return { lewat: a.filter(r => r.sc.lastCheckin > c.lastCheckin).length, cap: a.filter(r => r.order.length > r.cap).length, kurang: a.filter(r => r.order.length < r.min).length, tokoHari: R.rows.length / Math.max(1, a.length), jam: a.reduce((x, r) => x + r.sc.jam, 0) / Math.max(1, a.length) }; };
+  const ok = m => m.lewat === 0 && m.cap === 0;
+  const queue = [sg.n]; let step = 0;
+  const run = () => {
+    const n = queue.shift();
+    if (n == null || n < 1 || n > 60 || tried.has(n) || step >= 6) return finish();
+    step++; busy(true, `Mencoba ${n} salesman… (percobaan ${step})`);
+    setTimeout(() => {
+      try {
+        const st = state.valid.stores.map(x => { const y = Object.assign({}, x); delete y.fixFreq; delete y.edited; return y; });
+        const R = JKS.build(st, Object.assign({}, cfg0, { nSales: n })); R.issues = state.valid.issues;
+        const m = metr(R); tried.set(n, { R, m });
+        if (ok(m)) { if (n > 1 && !tried.has(n - 1)) queue.push(n - 1); }
+        else if (!tried.has(n + 1)) queue.push(n + 1);
+      } catch (e) { console.error(e); }
+      run();
+    }, 30);
+  };
+  const finish = () => {
+    busy(false);
+    const list = [...tried.entries()].sort((a, b) => a[0] - b[0]);
+    const best = list.find(([, t]) => ok(t.m));
+    state.saranRuns = tried;
+    $('ns-res').innerHTML = `<p style="margin:0 0 6px"><b>${best ? 'Jumlah yang pas: ' + best[0] + ' salesman' : 'Belum ketemu jumlah yang aman sampai ' + list[list.length - 1][0] + ' salesman'}</b></p>
+      <div class="tbl-wrap" style="margin-top:0"><table><tr><th>Orang</th><th class="n" title="Jalur dengan check-in terakhir lewat batas jam">Lewat jam</th><th class="n" title="Jalur dengan toko melebihi maksimal">Lebih</th><th class="n">Toko/hr</th><th></th></tr>
+      ${list.map(([n, t]) => `<tr><td>${n}${best && best[0] === n ? ' <span class="pill ok">pas</span>' : ''}</td><td class="n">${t.m.lewat}</td><td class="n">${t.m.cap}</td><td class="n">${nf1(t.m.tokoHari)}</td><td><button type="button" class="btn mini" data-n="${n}">Pakai</button></td></tr>`).join('')}</table></div>
+      <p class="hint" style="margin-top:6px">"Pas" = jumlah paling sedikit tanpa jalur lewat jam check-in terakhir dan tanpa jalur melebihi maksimal toko per hari.</p>`;
+    $('ns-res').hidden = false;
+    $('ns-res').querySelectorAll('button[data-n]').forEach(b => b.onclick = () => pakaiSales(+b.dataset.n));
+  };
+  run();
+}
+function pakaiSales(n) {
+  const t = state.saranRuns && state.saranRuns.get(n); if (!t) return;
+  $('s-nSales').value = n;
+  state.res = t.R; state.edits = []; state.mode = 'susun'; state.fix = null; $('p-fixres').hidden = true;
+  renderAll(); toast('JKS dengan ' + n + ' salesman ditampilkan');
 }
 const dlgSet = $('dlg-set');
 function setTab(t) {
@@ -2672,10 +2736,10 @@ const FIELDS = [
   { k: 'nama', label: 'Nama toko', req: true, alias: ['namatoko', 'nama', 'namaoutlet', 'outletname', 'customername', 'namacustomer', 'namapelanggan', 'toko', 'outlet'] },
   { k: 'lat', label: 'Latitude', req: true, alias: ['latitude', 'lat', 'lintang', 'latitudetoko'] },
   { k: 'lng', label: 'Longitude', req: true, alias: ['longitude', 'long', 'lng', 'lon', 'bujur', 'longitudetoko'] },
-  { k: 'omset', label: 'Omset / bulan', req: true, alias: ['omset', 'omzet', 'rataomset', 'rataratamonset', 'avgomset', 'omsetbulan', 'omsetperbulan', 'rataomsetbulan', 'omset3bulan', 'penjualan'] },
+  { k: 'omset', label: 'Omset / bulan', req: false, alias: ['omset', 'omzet', 'rataomset', 'rataratamonset', 'avgomset', 'omsetbulan', 'omsetperbulan', 'rataomsetbulan', 'omset3bulan', 'penjualan'] },
   { k: 'kelas', label: 'Kelas toko', req: true, alias: ['kelas', 'kelastoko', 'class', 'grade', 'kategori', 'klasifikasi', 'tipe', 'customergroup', 'custgroup', 'grouptoko'] },
   { k: 'ec', label: 'Rata-rata EC 3 bulan', req: false, alias: ['ec', 'rataec', 'rataratae c', 'rataratae', 'avgec', 'ec3bulan', 'rataec3bulan', 'ratarataec', 'ratarataec3bulan', 'effectivecall', 'rataeffectivecall'] },
-  { k: 'kec', label: 'Kecamatan', req: false, alias: ['kecamatan', 'kec', 'district', 'wilayah', 'area'] },
+  { k: 'kec', label: 'Kecamatan', req: false, alias: ['kecamatan', 'kec', 'district', 'namakecamatan'] },
   { k: 'sales', label: 'Salesman saat ini', req: false, alias: ['salesman', 'salesmansaatini', 'namasalesman', 'sales', 'namasales', 'salesmanasis', 'salesmanlama'] },
   { k: 'hari', label: 'Hari kunjungan', req: false, edit: true, alias: ['hari', 'harikunjungan', 'rayon', 'day', 'harivisit', 'hk'] },
   { k: 'kunci', label: 'Kunci (jangan dipindah)', req: false, edit: true, alias: ['kunci', 'lock', 'locked', 'tetap', 'jangandipindah', 'kuncitoko'] },
@@ -2821,7 +2885,7 @@ $('btn-template').onclick = () => {
     ['Petunjuk pengisian'], [''],
     ['Kode Toko', 'Wajib, unik per toko'], ['Nama Toko', 'Wajib'],
     ['Latitude', 'Wajib, angka desimal pakai titik, contoh -6.9512'], ['Longitude', 'Wajib, angka desimal pakai titik, contoh 107.6634'],
-    ['Omset', 'Wajib, rata-rata omset per bulan dalam rupiah'], ['Kelas', 'Wajib kalau jenis kunjungan dari kelas: Flagship Aktif, Flagship Pasif, GT A, GT B, GT C. Toko tidak transaksi 3 bulan boleh diisi NT'],
+    ['Omset', 'Opsional, rata-rata omset per bulan dalam rupiah (hanya untuk ringkasan)'], ['Kelas', 'Wajib kalau jenis kunjungan dari kelas: Flagship Aktif, Flagship Pasif, GT A, GT B, GT C. Toko tidak transaksi 3 bulan boleh diisi NT'],
     ['Rata-rata EC 3 Bulan', 'Opsional. Rata-rata EC per bulan selama 3 bulan terakhir. Dipakai kalau jenis kunjungan ditentukan dari EC'], ['Kecamatan', 'Opsional'], [''], ['Salesman', 'Tidak perlu diisi. Aplikasi yang membagi toko ke salesman; nama salesman diisi supervisor di aplikasi setelah JKS tersusun']
   ]); info['!cols'] = [{ wch: 14 }, { wch: 70 }];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Toko'); XLSX.utils.book_append_sheet(wb, info, 'Petunjuk');
