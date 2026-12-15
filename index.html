@@ -1444,7 +1444,8 @@ dialog.dlg { border-radius: 18px; }
       if (lat < -11.5 || lat > 6.5 || lng < 94 || lng > 141.5) { add('Titik di luar wilayah Indonesia', 'Dikeluarkan'); return; }
       const st = { kode, nama, lat, lng, omset: num(r.omset) || 0, kec: r.kec ? String(r.kec).trim() : '', asis: r.sales ? String(r.sales).trim() : '' };
       st.distKm = c.road(c.depot, st);
-      if (st.distKm > c.maxDistKm) { add('Titik terlalu jauh dari depo (' + st.distKm.toFixed(0) + ' km), kemungkinan salah titik', 'Dikeluarkan'); return; }
+      // toko jauh (default > 100 km) tetap masuk JKS (masih wilayah cabang); hanya diberi catatan supaya titiknya dicek
+      if (st.distKm > c.maxDistKm) add('Jauh dari depo (' + st.distKm.toFixed(0) + ' km), tetap masuk JKS', 'Peringatan');
       let k = normKelas(r.kelas);
       st.ec = (r.ec === '' || r.ec == null) ? NaN : num(r.ec);
       const byEc = c.basis === 'ec';
