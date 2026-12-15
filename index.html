@@ -1304,7 +1304,7 @@ dialog.dlg { border-radius: 18px; }
           <div data-tab="jenis" class="sgroup only-build">
             <div class="gt">Jenis kunjungan</div>
             <p class="tabnote">Menentukan toko mana yang dikunjungi tiap pekan (M1) dan dua pekan sekali (M2).</p>
-            <div class="field"><label for="s-basis">Ditentukan dari</label><select id="s-basis"><option value="kelas">Kelas toko</option><option value="ec">Rata-rata EC 3 bulan</option></select></div>
+            <div class="field"><label for="s-basis">Ditentukan dari</label><select id="s-basis"><option value="ec">Rata-rata EC 3 bulan</option><option value="kelas">Kelas toko</option></select></div>
             <div class="field" id="ec-field"><label for="s-ecM1">EC minimal untuk M1</label><div class="unit"><input type="number" step="0.1" min="0.1" id="s-ecM1"><em>EC/bln</em></div></div>
             <p class="hint full" id="ec-hint"></p>
             <div class="field"><label for="s-fFA">Flagship Aktif</label><select id="s-fFA"><option value="4">M1 · tiap pekan</option><option value="2">M2 · pekan 1&amp;3 / 2&amp;4</option></select></div>
@@ -1351,7 +1351,7 @@ dialog.dlg { border-radius: 18px; }
     capNear: 13, capMid: 12, capFar: 10,
     minNear: 10, minMid: 9, minFar: 7,   // minimal toko per hari per zona
     fFA: 4, fFP: 2, fA: 4, fB: 4, fC: 2, fNT: 2, // kunjungan per 4 pekan (paling jarang 2 pekan sekali)
-    basis: 'kelas',             // 'kelas' atau 'ec'
+    basis: 'ec',                // 'ec' (nilai awal) atau 'kelas'; file tanpa kolom EC otomatis pakai kelas
     atomize: true,      // toko di titik yang hampir sama (<= 60 m) selalu satu jalur
     gapAware: true,     // hindari wilayah yang memotong celah (sungai, sawah, lahan kosong)
     kecBlock: false,    // 1 kecamatan utuh = 1 salesman
@@ -2695,10 +2695,12 @@ function readForm() {
   numKeys.forEach(k => { const v = parseFloat($('s-' + k).value); if (isFinite(v)) c[k] = v; });
   timeKeys.forEach(k => { c[k] = fromTime($('s-' + k).value); });
   c.nSales = Math.max(1, Math.round(c.nSales)); c.days = Math.round(c.days);
-  c.basis = $('s-basis').value;
+  c.basis = $('s-basis').value === 'ec' && ecAda() ? 'ec' : 'kelas';
   ['atomize', 'gapAware', 'kecBlock'].forEach(k => { c[k] = $('s-' + k).checked; });
   return c;
 }
+// kolom rata-rata EC ada di file? (sebelum file dibuka dianggap ada)
+function ecAda() { try { return !state.data.length || state.map.ec != null; } catch (e) { return true; } }
 function zoneBar() {
   const n = $('s-zoneNear').value, m = $('s-zoneMid').value;
   $('zonebar').innerHTML = `<span>Dekat ≤${esc(n)} km</span><span>Sedang ${esc(n)}–${esc(m)} km</span><span>Jauh &gt;${esc(m)} km</span>`;
@@ -2720,7 +2722,7 @@ function renderSetSum() {
   const v = id => $('s-' + id).value, edit = !!state.editMode;
   const near = v('zoneNear'), mid = v('zoneMid');
   const isDef = Math.abs(+v('depotLat') - JKS.DEFAULTS.depotLat) < 1e-4 && Math.abs(+v('depotLng') - JKS.DEFAULTS.depotLng) < 1e-4;
-  const jenis = v('basis') === 'ec' ? `Dari rata-rata EC · M1 jika EC ≥ ${esc(v('ecM1'))}` : 'Dari kelas toko';
+  const jenis = v('basis') === 'ec' ? (ecAda() ? `Dari rata-rata EC · M1 jika EC ≥ ${esc(v('ecM1'))}` : 'Dari kelas toko <small>(file tanpa kolom EC)</small>') : 'Dari kelas toko';
   const wil = [$('s-atomize').checked && 'atom', $('s-gapAware').checked && 'hindari celah', $('s-kecBlock').checked && 'blok kecamatan'].filter(Boolean).join(' · ') || 'standar';
   const rows = [];
   if (!edit) { const sg = saranSales(); rows.push(['Salesman', `<span class="stepper"><button type="button" id="ns-dn" aria-label="Kurangi salesman">−</button><output id="ns-v">${esc(v('nSales'))}</output><button type="button" id="ns-up" aria-label="Tambah salesman">+</button></span>` + (sg ? `<div class="saran">Perkiraan kebutuhan: <b>${sg.n} salesman</b> <small>(${nf1(sg.need)} dari hitungan beban)</small><button type="button" class="btn mini" id="ns-cek">Cari jumlah yang pas</button></div>` : '')]); }
@@ -2919,9 +2921,9 @@ function mapSum(setOpen) {
 }
 function revalidate() {
   if (state.editMode) return revalidateEdit();
-  const byEc = $('s-basis').value === 'ec';
+  setTimeout(renderSetSum, 0);
+  const byEc = $('s-basis').value === 'ec' && state.map.ec != null;
   const missing = FIELDS.filter(f => f.req && state.map[f.k] == null && !(['lat', 'lng'].includes(f.k) && state.map.koord != null) && !(f.k === 'kelas' && byEc && state.map.ec != null));
-  if (byEc && state.map.ec == null) missing.push({ label: 'Rata-rata EC 3 bulan (dipilih sebagai dasar jenis kunjungan)' });
   if (missing.length) {
     state.valid = null;
     $('checks').innerHTML = `<div class="checks"><div class="check bad"><span>Kolom belum dipilih: ${missing.map(f => f.label).join(', ')}</span><b>!</b></div></div>`;
@@ -3473,6 +3475,8 @@ function buildEditStores() {
 function fxEcHint() {
   const E = state.editPrep, hasEc = state.map.ec != null;
   $('fx-ec').disabled = !hasEc; if (!hasEc) $('fx-ec').checked = false;
+  // nilai awal: kalau file punya kolom EC, M1/M2 langsung ditentukan dari EC (bisa dimatikan)
+  if (hasEc && state.fxEcFile !== state.fileName) { $('fx-ec').checked = true; state.fxEcFile = state.fileName; $('fx-ec-f').hidden = false; }
   $('fx-ec-f').hidden = !$('fx-ec').checked;
   if (!hasEc) { $('fx-ec-hint').textContent = 'File ini tidak punya kolom rata-rata EC 3 bulan, jadi jenis kunjungan mengikuti file.'; return; }
   if (!E) { $('fx-ec-hint').textContent = ''; return; }
