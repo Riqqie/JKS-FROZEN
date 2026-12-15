@@ -2136,6 +2136,8 @@ dialog.dlg { border-radius: 18px; }
       let best = null;
       for (const cd of cands.slice(0, 40)) {
         const x = cd.x; if ((moved.get(x.kode) || 0) >= 4) continue;
+        // jangan tarik toko yang jelas lebih dekat ke jalurnya sendiri (bikin toko nyasar); lebih baik jalur ini tetap kurang
+        if (cd.dist > 0 && !c.minStrict) { const ownD = clusterDist(x, x.sales, x.day); if (cd.dist > Math.max(2, 1.5 * ownD + 0.5)) continue; }
         const o = Object.assign(optFor(x), { pen: 0 });
         // jalur asal tidak boleh jadi kurang dari minimal
         const tmp = Object.assign({}, x, { sales: o.s, day: o.d, phase: o.phase != null ? o.phase : x.phase, ntWeek: o.ntWeek != null ? o.ntWeek : x.ntWeek });
@@ -2215,6 +2217,83 @@ dialog.dlg { border-radius: 18px; }
           }
           if (!movedAny) break;
         }
+      }
+    }
+    if (doMin && !globalThis.NO_TIDY) fixDayStrays();
+    // 8) toko nyasar antar hari: toko yang jauh dari toko lain di harinya, padahal sangat dekat dengan jalur hari lain.
+    //    Pindah langsung bila muat; bila jalur tujuan penuh, tukar dengan toko jalur tujuan yang paling dekat ke hari asal.
+    function fixDayStrays() {
+      stage = 'toko nyasar antar hari';
+      const unitOf = st => (c.atomize ? stores.filter(x => x.atom === st.atom && x.sales === st.sales && x.day === st.day) : [st]);
+      const grpDist = (st, s, d, excl) => { let bd = Infinity; for (const x of stores) if (x.sales === s && x.day === d && !excl.has(x)) { const dd = Math.hypot(st.x - x.x, st.y - x.y); if (dd < bd) bd = dd; } return bd; };
+      const unitDist = (unit, s, d) => { const ex = new Set(unit); let bd = Infinity; for (const u of unit) bd = Math.min(bd, grpDist(u, s, d, ex)); return bd; };
+      const keysOf = (s, d) => { const ks = []; for (let w = 0; w < W; w++) ks.push(key(s, w, d)); return ks; };
+      const hardOf = ks => ks.reduce((a, k) => { const r = R.get(k); return a + (r.sc.lastCheckin > c.lastCheckin ? 1000 + (r.sc.lastCheckin - c.lastCheckin) : 0) + Math.max(0, r.order.length - r.cap) * 500 + (r.order.length ? Math.max(0, r.min - r.order.length) * 50 : 0); }, 0);
+      const phasesFor = (x, s, d) => x.freq === 2 ? [{ s, d, phase: x.phase, pen: 0 }, { s, d, phase: 1 - x.phase, pen: 0 }] : x.freq === 1 ? Array.from({ length: W }, (_, w) => ({ s, d, ntWeek: w, pen: 0 })) : [{ s, d, pen: 0 }];
+      const crossFree = (x, s) => s === x.sales || crossOk(x, s);
+      for (let pass = 0; pass < 4; pass++) {
+        let changed = false;
+        const done = new Set();
+        for (const st of stores) {
+          if (done.has(st)) continue;
+          const unit = unitOf(st); unit.forEach(x => done.add(x));
+          if (unit.some(x => (moved.get(x.kode) || 0) >= 99)) continue;
+          const s0 = st.sales, d0 = st.day;
+          const dOwn = unitDist(unit, s0, d0);
+          if (!(dOwn > 2)) continue;
+          const tg = [];
+          for (let s = 0; s < S; s++) for (let d = 0; d < Dn; d++) {
+            if (s === s0 && d === d0) continue;
+            if (!unit.every(x => crossFree(x, s))) continue;
+            const dt = unitDist(unit, s, d);
+            if (dOwn > Math.max(2, 2 * dt + 1)) tg.push({ s, d, dt: dt + (s !== s0 ? 1.5 : 0) });
+          }
+          if (!tg.length) continue;
+          tg.sort((a, b) => a.dt - b.dt);
+          let ok = false;
+          for (const t of tg.slice(0, 3)) {
+            const ks = [...new Set([...keysOf(s0, d0), ...keysOf(t.s, t.d)])];
+            const h0 = hardOf(ks);
+            const log = [];
+            const undo = () => { for (let i = log.length - 1; i >= 0; i--) applyMove(log[i][0], log[i][1]); };
+            // a) pindah langsung
+            let fine = true;
+            for (const x of unit) {
+              let bo = null, bc = Infinity;
+              for (const o of phasesFor(x, t.s, t.d)) { const cost = evalOption(x, o); if (cost != null && cost < bc) { bc = cost; bo = o; } }
+              if (!bo) { fine = false; break; }
+              log.push([x, snap(x)]); applyMove(x, bo);
+            }
+            if (fine && hardOf(ks) <= h0) { ok = true; break; }
+            undo(); log.length = 0;
+            // b) tukar dengan toko jalur tujuan yang paling dekat ke hari asal
+            if (unit.length > 1) continue;
+            const ex = new Set(unit);
+            const cands = stores.filter(y => y.sales === t.s && y.day === t.d && (moved.get(y.kode) || 0) < 99 && (!c.atomize || stores.every(z => z === y || z.atom !== y.atom || z.sales !== y.sales || z.day !== y.day)) && crossFree(y, s0))
+              .map(y => { const own = grpDist(y, t.s, t.d, new Set([y])); const there = grpDist(y, s0, d0, ex); return { y, gain: own - there, there }; })
+              .filter(z => z.there < dOwn).sort((a, b) => b.gain - a.gain).slice(0, 6);
+            for (const z of cands) {
+              const y = z.y;
+              const gainSt = dOwn - t.dt;
+              if (gainSt + z.gain <= 1) continue;
+              let done2 = false;
+              for (const oy of phasesFor(y, s0, d0)) {
+                const sy = snap(y); applyMove(y, oy);
+                for (const ox of phasesFor(st, t.s, t.d)) {
+                  const sx = snap(st); applyMove(st, ox);
+                  if (hardOf(ks) <= h0) { done2 = true; break; }
+                  applyMove(st, sx);
+                }
+                if (done2) break;
+                applyMove(y, sy);
+              }
+              if (done2) { ok = true; break; }
+            }
+            if (ok) break;
+          }
+          if (ok) changed = true;
+        }
+        if (!changed) break;
       }
     }
     if (!c._keepDays) renumberDays(stores, R, c, key, rebuild);
