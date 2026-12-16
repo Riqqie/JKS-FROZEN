@@ -883,6 +883,7 @@ tr.click { cursor: pointer; } tr.click td:first-child { white-space: nowrap; } t
 .btn.xl-export:active { transform: translateY(1px); box-shadow: none; }
 .restop { border-left: 4px solid #1d6f42; }
 .setsum > div.clk { cursor: pointer; border-radius: 6px; }
+.rd.ok { color: #17663a; } .rd.warn { color: #9a5b00; }
 .saran { margin-top: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .saran small { color: var(--muted); }
 .ns-res { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
@@ -1282,7 +1283,10 @@ dialog.dlg { border-radius: 18px; }
           </div>
           <div data-tab="jarak" class="sgroup">
             <div class="gt">Jarak &amp; kecepatan</div>
-            <p class="tabnote">Jarak jalan = jarak garis lurus × faktor belokan.</p>
+            <label class="tg"><input type="checkbox" id="s-roadReal" checked> <b>Pakai jarak jalan sebenarnya dari peta</b> <small>(perlu internet)</small></label>
+            <p class="tabnote">Kalau dicentang, jarak antar toko diambil dari peta jalan (OpenStreetMap), jadi jalan memutar karena gunung, sungai atau tol ikut terhitung. Diambil sekali per file, lalu disimpan di browser ini. Kalau internet atau server peta tidak bisa dihubungi, aplikasi memakai perkiraan: jarak garis lurus × faktor belokan.</p>
+            <div class="field" style="grid-column:1/-1"><label for="s-roadUrl">Alamat server peta (OSRM)</label><input type="text" id="s-roadUrl" value="https://router.project-osrm.org" spellcheck="false"></div>
+            <p class="tabnote">Server bawaan adalah server contoh OSRM yang gratis untuk uji coba (maks 1 permintaan per detik, bukan untuk pemakaian komersial). Untuk pemakaian rutin, ganti dengan server OSRM milik perusahaan.</p>
             <div class="field"><label for="s-roadFactor">Faktor belokan jalan</label><div class="unit"><input type="number" step="0.05" min="1" max="3" id="s-roadFactor"><em>× lurus</em></div></div>
             <div class="field"><label for="s-vBreak">Batas kecepatan rendah</label><div class="unit"><input type="number" min="0" max="100" id="s-vBreak"><em>km</em></div></div>
             <div class="field"><label for="s-v1">Kecepatan awal</label><div class="unit"><input type="number" min="5" max="80" id="s-v1"><em>km/jam</em></div></div>
@@ -1368,11 +1372,23 @@ dialog.dlg { border-radius: 18px; }
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toR) * Math.cos(lat2 * toR) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
   }
+  // ---------- jarak jalan sebenarnya (opsional): tabel jarak dari server peta (OSRM) ----------
+  // RM = { n, d: Float32Array n*n (km), idx: Map('lat,lng' 5 desimal -> indeks) }. Pasangan yang tidak ada di tabel memakai garis lurus × faktor belokan.
+  let RM = null, RMV = 0;
+  const rKey = (lat, lng) => (+lat).toFixed(5) + ',' + (+lng).toFixed(5);
+  function rIdx(p) { if (p._rv !== RMV) { p._rv = RMV; p._ri = p.lat == null ? undefined : RM.idx.get(rKey(p.lat, p.lng)); } return p._ri; }
+  function roadKm(a, b) { const i = rIdx(a), j = rIdx(b); if (i == null || j == null) return NaN; const v = RM.d[i * RM.n + j]; return v >= 0 ? v : NaN; }
+  // jarak untuk pengelompokan (satuan km garis lurus): pakai jarak jalan / faktor belokan bila tersedia
+  function pd(a, b) { if (RM) { const v = roadKm(a.rep || a, b.rep || b); if (v === v) return v / RM.f; } return Math.hypot(a.x - b.x, a.y - b.y); }
   function makeCtx(cfg) {
     const c = Object.assign({}, DEFAULTS, cfg || {});
     const cosLat = Math.cos(c.depotLat * Math.PI / 180);
     c.proj = (lat, lng) => [(lng - c.depotLng) * 111.32 * cosLat, (lat - c.depotLat) * 110.57];
-    c.road = (a, b) => hav(a.lat, a.lng, b.lat, b.lng) * c.roadFactor;
+    const rm = c.roadM && c.roadM.n && c.roadM.d ? c.roadM : null;
+    if (rm !== RM) { RM = rm; RMV++; }
+    if (RM) RM.f = c.roadFactor;
+    c.roadReal = !!RM;
+    c.road = (a, b) => { if (RM) { const v = roadKm(a, b); if (v === v) return v; } return hav(a.lat, a.lng, b.lat, b.lng) * c.roadFactor; };
     c.travel = km => (Math.min(km, c.vBreak) / c.v1 + Math.max(km - c.vBreak, 0) / c.v2) * 60;
     c.depot = { lat: c.depotLat, lng: c.depotLng };
     c.zoneOf = km => km <= c.zoneNear ? 'Dekat' : km <= c.zoneMid ? 'Sedang' : 'Jauh';
@@ -1629,7 +1645,7 @@ dialog.dlg { border-radius: 18px; }
     const n = pts.length, G = pts.map(() => []), nn = [];
     for (let i = 0; i < n; i++) {
       const d = [];
-      for (let j = 0; j < n; j++) if (j !== i) d.push([Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y), j]);
+      for (let j = 0; j < n; j++) if (j !== i) d.push([pd(pts[i], pts[j]), j]);
       d.sort((a, b) => a[0] - b[0]); G[i] = d.slice(0, K); nn.push(d.length ? d[0][0] : 0);
     }
     let thr = Infinity;
@@ -1645,7 +1661,7 @@ dialog.dlg { border-radius: 18px; }
       const size = new Array(nc).fill(0); comp.forEach(c0 => size[c0]++);
       let small = 0; for (let c0 = 1; c0 < nc; c0++) if (size[c0] < size[small]) small = c0;
       let bd = Infinity, bi = -1, bj = -1;
-      for (let i = 0; i < n; i++) if (comp[i] === small) for (let j = 0; j < n; j++) if (comp[j] !== small) { const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y); if (d < bd) { bd = d; bi = i; bj = j; } }
+      for (let i = 0; i < n; i++) if (comp[i] === small) for (let j = 0; j < n; j++) if (comp[j] !== small) { const d = pd(pts[i], pts[j]); if (d < bd) { bd = d; bi = i; bj = j; } }
       if (bi < 0) break;
       adj[bi].add(bj); adj[bj].add(bi);
     }
@@ -1717,7 +1733,7 @@ dialog.dlg { border-radius: 18px; }
     // 1) simpul = atom (toko di titik yang hampir sama) atau kecamatan utuh
     const keyOf = p => opt.kecBlocks && p.kec ? 'k:' + p.kec : opt.atomize && p.atom != null ? 'a:' + p.atom : 'i:' + p.kode;
     const nodeMap = new Map(), nodes = [];
-    items.forEach((p, i) => { const kk = keyOf(p); let nd = nodeMap.get(kk); if (!nd) { nd = { mem: [], x: 0, y: 0, w: 0 }; nodeMap.set(kk, nd); nodes.push(nd); } nd.mem.push(i); });
+    items.forEach((p, i) => { const kk = keyOf(p); let nd = nodeMap.get(kk); if (!nd) { nd = { mem: [], x: 0, y: 0, w: 0, rep: p }; nodeMap.set(kk, nd); nodes.push(nd); } nd.mem.push(i); });
     nodes.forEach(nd => { nd.mem.forEach(i => { nd.x += items[i].x; nd.y += items[i].y; nd.w += weightOf(items[i]); }); nd.x /= nd.mem.length; nd.y /= nd.mem.length; nd.w = Math.max(nd.w, 1e-6); nd.locked = !!(opt.lockOf && nd.mem.some(i => opt.lockOf(items[i]))); });
     const LK = nodes.map(nd => nd.locked);
     const m = nodes.length;
@@ -1837,7 +1853,7 @@ dialog.dlg { border-radius: 18px; }
     stores.forEach(s => {
       if (!jenisBaru.has(s.kode) || s.freq !== 2) return;
       let bd = Infinity, ph = null;
-      stores.forEach(t => { if (t === s || t.freq !== 2 || jenisBaru.has(t.kode) || t.sales !== s.sales || t.day !== s.day) return; const d = Math.hypot(s.x - t.x, s.y - t.y); if (d < bd) { bd = d; ph = t.phase; } });
+      stores.forEach(t => { if (t === s || t.freq !== 2 || jenisBaru.has(t.kode) || t.sales !== s.sales || t.day !== s.day) return; const d = pd(s, t); if (d < bd) { bd = d; ph = t.phase; } });
       if (ph == null) { const n0 = stores.filter(t => t.sales === s.sales && t.day === s.day && t.freq === 2 && t.phase === 0).length, n1 = stores.filter(t => t.sales === s.sales && t.day === s.day && t.freq === 2 && t.phase === 1).length; ph = n0 <= n1 ? 0 : 1; }
       s.phase = ph;
     });
@@ -1851,7 +1867,7 @@ dialog.dlg { border-radius: 18px; }
         const mine = stores.filter(s => s.sales === k); if (!mine.length) continue;
         // toko yang baru masuk wilayah ini ikut hari toko lama terdekat
         const old = mine.filter(s => orig.get(s.kode).sales === k);
-        mine.forEach(s => { if (orig.get(s.kode).sales === k || !old.length) return; let bd = Infinity, bdy = s.day; old.forEach(t => { const d = Math.hypot(s.x - t.x, s.y - t.y); if (d < bd) { bd = d; bdy = t.day; } }); s.day = bdy; });
+        mine.forEach(s => { if (orig.get(s.kode).sales === k || !old.length) return; let bd = Infinity, bdy = s.day; old.forEach(t => { const d = pd(s, t); if (d < bd) { bd = d; bdy = t.day; } }); s.day = bdy; });
         let labD = regionPartition(mine, c.days, p => p.wt, { init: mine.map(s => s.day), atomize: c.atomize, gapAware: false, kecBlocks: false, tol: tolD, lockOf: p => p.locked });
         if (lost(mine.map(s => s.day), labD, c.days)) labD = mine.map(s => s.day); // jangan sampai ada hari kosong
         // hari yang dulu dipakai salesman ini tapi sekarang kosong: belah hari terberat jadi dua
@@ -1911,7 +1927,7 @@ dialog.dlg { border-radius: 18px; }
     // estimasi waktu antar toko: jarak ke tetangga terdekat
     stores.forEach(s => {
       let bd = Infinity;
-      for (const t of stores) if (t !== s) { const d = Math.hypot(s.x - t.x, s.y - t.y); if (d < bd) bd = d; }
+      for (const t of stores) if (t !== s) { const d = pd(s, t); if (d < bd) bd = d; }
       s.intra = Math.min(20, c.travel(Math.min(bd, 8) * c.roadFactor * 1.15));
       // beban harian rata-rata (menit/hari): kunjungan + porsi perjalanan pp depo
       const perWeek = s.freq / W;
@@ -1975,7 +1991,7 @@ dialog.dlg { border-radius: 18px; }
       return best;
     };
     // jarak toko ke klaster (salesman, hari) = jarak ke anggota terdekat
-    const clusterDist = (st, s, d) => { let bd = Infinity; for (const x of stores) if (x !== st && x.sales === s && x.day === d) { const dd = Math.hypot(st.x - x.x, st.y - x.y); if (dd < bd) bd = dd; } return bd; };
+    const clusterDist = (st, s, d) => { let bd = Infinity; for (const x of stores) if (x !== st && x.sales === s && x.day === d) { const dd = pd(st, x); if (dd < bd) bd = dd; } return bd; };
     const optionsFor = (st) => {
       const opts = [];
       if (st.freq === 2) opts.push({ s: st.sales, d: st.day, phase: 1 - st.phase, pen: 0 });
@@ -2002,7 +2018,7 @@ dialog.dlg { border-radius: 18px; }
       st._why = stage;
     };
     // pindah salesman hanya ke wilayah yang menempel: toko tidak boleh jadi lebih jauh dari rekan wilayahnya (cegah irisan)
-    const nearestOf = (st, s) => { let bd = Infinity; for (const x of stores) if (x !== st && x.sales === s) { const d = Math.hypot(st.x - x.x, st.y - x.y); if (d < bd) bd = d; } return bd; };
+    const nearestOf = (st, s) => { let bd = Infinity; for (const x of stores) if (x !== st && x.sales === s) { const d = pd(st, x); if (d < bd) bd = d; } return bd; };
     const crossOk = (st, s) => s === st.sales || nearestOf(st, s) <= Math.max(2, Math.min(5, nearestOf(st, st.sales)));
     const evalOption = (st, o) => {
       if (!crossOk(st, o.s)) return null;
@@ -2132,7 +2148,7 @@ dialog.dlg { border-radius: 18px; }
       stores.forEach(x => { if (x.sales === ts && x.day === td && !weeksOf(x).includes(tw) && x.freq < 4) cands.push({ x, dist: 0 }); });
       // b) toko terdekat dari hari/salesman lain
       const mem = worst.order;
-      stores.forEach(x => { if (x.sales === ts && x.day === td) return; let bd = Infinity; for (const m of mem) { const dd = Math.hypot(x.x - m.x, x.y - m.y); if (dd < bd) bd = dd; } cands.push({ x, dist: bd }); });
+      stores.forEach(x => { if (x.sales === ts && x.day === td) return; let bd = Infinity; for (const m of mem) { const dd = pd(x, m); if (dd < bd) bd = dd; } cands.push({ x, dist: bd }); });
       cands.sort((a, b) => a.dist - b.dist);
       let best = null;
       for (const cd of cands.slice(0, 40)) {
@@ -2176,7 +2192,7 @@ dialog.dlg { border-radius: 18px; }
     //    dipindah ke sana, selama jalur tujuan tetap di bawah 16.00 dan kapasitas
     function tidyStrays(prot) {
       const K = 5;
-      const nbrs = new Map(stores.map(st => [st, stores.filter(t => t !== st).map(t => [Math.hypot(st.x - t.x, st.y - t.y), t]).sort((a, b) => a[0] - b[0]).slice(0, K)]));
+      const nbrs = new Map(stores.map(st => [st, stores.filter(t => t !== st).map(t => [pd(st, t), t]).sort((a, b) => a[0] - b[0]).slice(0, K)]));
       const unitOf = st => (c.atomize ? stores.filter(x => x.atom === st.atom && x.sales === st.sales && x.day === st.day) : [st]);
       const optsTo = (st, s, d) => st.freq === 2 ? [{ s, d, phase: st.phase, pen: 0 }, { s, d, phase: 1 - st.phase, pen: 0 }] : [{ s, d, pen: 0 }];
       let level = 'sales';
@@ -2202,7 +2218,7 @@ dialog.dlg { border-radius: 18px; }
             if (level === 'outlier') {
               // toko pencilan: jauh dari toko salesman sendiri, tapi dekat toko salesman lain -> memperluas wilayah dan bikin irisan
               let dOwn = Infinity, dOth = Infinity, tgt = null;
-              for (const t of stores) { if (t === st) continue; const d = Math.hypot(st.x - t.x, st.y - t.y); if (t.sales === st.sales) { if (d < dOwn) dOwn = d; } else if (d < dOth) { dOth = d; tgt = t; } }
+              for (const t of stores) { if (t === st) continue; const d = pd(st, t); if (t.sales === st.sales) { if (d < dOwn) dOwn = d; } else if (d < dOth) { dOth = d; tgt = t; } }
               if (!tgt || !(dOwn > Math.max(1.5, 2 * dOth))) continue;
               const unit = unitOf(st); unit.forEach(x => done.add(x));
               if (tryUnit(unit, tgt.sales, tgt.day)) movedAny = true;
@@ -2226,7 +2242,7 @@ dialog.dlg { border-radius: 18px; }
     function fixDayStrays() {
       stage = 'toko nyasar antar hari';
       const unitOf = st => (c.atomize ? stores.filter(x => x.atom === st.atom && x.sales === st.sales && x.day === st.day) : [st]);
-      const grpDist = (st, s, d, excl) => { let bd = Infinity; for (const x of stores) if (x.sales === s && x.day === d && !excl.has(x)) { const dd = Math.hypot(st.x - x.x, st.y - x.y); if (dd < bd) bd = dd; } return bd; };
+      const grpDist = (st, s, d, excl) => { let bd = Infinity; for (const x of stores) if (x.sales === s && x.day === d && !excl.has(x)) { const dd = pd(st, x); if (dd < bd) bd = dd; } return bd; };
       const unitDist = (unit, s, d) => { const ex = new Set(unit); let bd = Infinity; for (const u of unit) bd = Math.min(bd, grpDist(u, s, d, ex)); return bd; };
       const keysOf = (s, d) => { const ks = []; for (let w = 0; w < W; w++) ks.push(key(s, w, d)); return ks; };
       const hardOf = ks => ks.reduce((a, k) => { const r = R.get(k); return a + (r.sc.lastCheckin > c.lastCheckin ? 1000 + (r.sc.lastCheckin - c.lastCheckin) : 0) + Math.max(0, r.order.length - r.cap) * 500 + (r.order.length ? Math.max(0, r.min - r.order.length) * 50 : 0); }, 0);
@@ -2697,6 +2713,7 @@ function readForm() {
   c.nSales = Math.max(1, Math.round(c.nSales)); c.days = Math.round(c.days);
   c.basis = $('s-basis').value === 'ec' && ecAda() ? 'ec' : 'kelas';
   ['atomize', 'gapAware', 'kecBlock'].forEach(k => { c[k] = $('s-' + k).checked; });
+  c.roadM = roadNow();
   return c;
 }
 // kolom rata-rata EC ada di file? (sebelum file dibuka dianggap ada)
@@ -2730,8 +2747,9 @@ function renderSetSum() {
   rows.push(['Jam kerja', `${v('days')} hari · berangkat dari kantor ${esc(v('start'))}<br>Check-in terakhir maks ${esc(v('lastCheckin'))} <small>· ${esc(v('svc'))} mnt/toko</small>`]);
   rows.push(['Toko per hari', `Maksimal ${esc(v('capNear'))} / ${esc(v('capMid'))} / ${esc(v('capFar'))}<br>Minimal ${esc(v('minNear'))} / ${esc(v('minMid'))} / ${esc(v('minFar'))} <small>(dekat / sedang / jauh)</small>`]);
   rows.push(['Zona', `Dekat ≤${esc(near)} · sedang ≤${esc(mid)} · jauh >${esc(mid)} km`]);
+  { const rs = roadStatus(); rows.push(['Jarak', `<span class="rd ${rs.cls}">${rs.t}</span>`]); }
   if (!edit) { rows.push(['Jenis kunjungan', jenis]); rows.push(['Logika wilayah', wil]); }
-  const TAB = { 'Depo': 'depo', 'Jam kerja': 'jam', 'Toko per hari': 'zona', 'Zona': 'zona', 'Jenis kunjungan': 'jenis', 'Logika wilayah': 'wilayah' };
+  const TAB = { 'Depo': 'depo', 'Jam kerja': 'jam', 'Toko per hari': 'zona', 'Zona': 'zona', 'Jarak': 'jarak', 'Jenis kunjungan': 'jenis', 'Logika wilayah': 'wilayah' };
   $('setsum').innerHTML = rows.map(([a, b]) => TAB[a] ? `<div class="clk" data-tab="${TAB[a]}" role="button" tabindex="0" title="Ubah ${a.toLowerCase()}"><dt>${a}</dt><dd>${b}</dd></div>` : `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('setsum').querySelectorAll('.clk').forEach(r => { r.onclick = () => openSet(r.dataset.tab); r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSet(r.dataset.tab); } }; });
   if (!edit) {
@@ -2740,12 +2758,126 @@ function renderSetSum() {
     if ($('ns-cek')) $('ns-cek').onclick = cariSales;
   }
 }
+// ---------- jarak jalan sebenarnya (OSRM) ----------
+const ROAD_GAP = () => (window.JKS_ROAD_GAP != null ? window.JKS_ROAD_GAP : 1100); // jeda antar permintaan (server contoh: maks 1/detik)
+function roadNow() { try { const M = state.roadM; return $('s-roadReal').checked && M && M.d ? M : null; } catch (e) { return null; } }
+function roadUrl() { return ($('s-roadUrl').value || '').trim().replace(/\/+$/, '') || 'https://router.project-osrm.org'; }
+function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+function roadKeyPts(stores) {
+  const c = readFormRaw(); const seen = new Map(); const pts = [];
+  const add = (lat, lng) => { const k = (+lat).toFixed(5) + ',' + (+lng).toFixed(5); if (!seen.has(k)) { seen.set(k, pts.length); pts.push({ lat: +lat, lng: +lng, k }); } };
+  add(c.depotLat, c.depotLng); stores.forEach(s => { if (isFinite(s.lat) && isFinite(s.lng)) add(s.lat, s.lng); });
+  return pts;
+}
+function readFormRaw() { const c = Object.assign({}, JKS.DEFAULTS); ['depotLat', 'depotLng', 'roadFactor'].forEach(k => { const v = parseFloat($('s-' + k).value); if (isFinite(v)) c[k] = v; }); return c; }
+const kmBetween = (a, b) => { const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dg = (b.lng - a.lng) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dg / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+function roadStatus() {
+  if (!$('s-roadReal').checked) return { t: 'Perkiraan garis lurus × ' + $('s-roadFactor').value, cls: '' };
+  if (state.sample) return { t: 'Perkiraan garis lurus (data contoh)', cls: '' };
+  const M = state.roadM;
+  if (M && M.d) return { t: 'Jalan sebenarnya dari peta <small>(' + M.n + ' titik)</small>', cls: 'ok' };
+  if (M && M.fail) return { t: 'Peta jalan gagal diambil, pakai garis lurus × ' + $('s-roadFactor').value, cls: 'warn' };
+  return { t: 'Jalan sebenarnya <small>(diambil saat menyusun)</small>', cls: '' };
+}
+async function fetchRoadMatrix(pts, base, prog) {
+  const n = pts.length, B = 50, FAR = 35;
+  // bagi titik jadi blok kecil yang berdekatan (belah dua berulang), maks 50 titik per blok
+  const split = ids => {
+    if (ids.length <= B) return [ids];
+    let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180; ids.forEach(i => { const p = pts[i]; la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lng); lo1 = Math.max(lo1, p.lng); });
+    const byLat = (la1 - la0) * 110.6 >= (lo1 - lo0) * 109.5;
+    const srt = ids.slice().sort((a, b) => byLat ? pts[a].lat - pts[b].lat : pts[a].lng - pts[b].lng);
+    const h = Math.ceil(srt.length / 2); return split(srt.slice(0, h)).concat(split(srt.slice(h)));
+  };
+  const blocks = split(pts.map((_, i) => i)).map(ids => { let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180; ids.forEach(i => { const p = pts[i]; la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lng); lo1 = Math.max(lo1, p.lng); }); return { ids, la0, la1, lo0, lo1 }; });
+  const boxKm = (a, b) => { const dLat = Math.max(0, a.la0 - b.la1, b.la0 - a.la1) * 110.6, dLng = Math.max(0, a.lo0 - b.lo1, b.lo0 - a.lo1) * 109.5; return Math.hypot(dLat, dLng); };
+  const jobs = [];
+  for (let a = 0; a < blocks.length; a++) for (let b = a; b < blocks.length; b++) if (a === b || boxKm(blocks[a], blocks[b]) <= FAR) jobs.push([blocks[a].ids, a === b ? null : blocks[b].ids]);
+  // jarak depo (titik 0) ke semua titik
+  const all = pts.map((_, i) => i).slice(1);
+  for (let i = 0; i < all.length; i += 99) jobs.push([[0], all.slice(i, i + 99), true]);
+  const D = new Float32Array(n * n).fill(-1); for (let i = 0; i < n; i++) D[i * n + i] = 0;
+  const co = i => pts[i].lng.toFixed(6) + ',' + pts[i].lat.toFixed(6);
+  let last = 0;
+  for (let j = 0; j < jobs.length; j++) {
+    const [A, Bs, sym] = jobs[j];
+    prog(j + 1, jobs.length);
+    const wait = last + ROAD_GAP() - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    last = Date.now();
+    const ids = Bs ? A.concat(Bs) : A;
+    let url = base + '/table/v1/driving/' + ids.map(co).join(';') + '?annotations=distance';
+    if (Bs) url += '&sources=' + A.map((_, i) => i).join(';') + '&destinations=' + Bs.map((_, i) => i + A.length).join(';');
+    let js = null, err = null;
+    for (let tr = 0; tr < 3 && !js; tr++) {
+      try {
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
+        const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+        if (r.status === 429) { await new Promise(rs => setTimeout(rs, 3000 * (tr + 1))); continue; }
+        const o = await r.json(); if (o.code !== 'Ok') throw new Error(o.message || o.code || ('HTTP ' + r.status)); js = o;
+      } catch (e) { err = e; if (j === 0 && tr === 0 && (e.name === 'TypeError' || e.name === 'AbortError')) break; await new Promise(rs => setTimeout(rs, 1500)); }
+    }
+    if (!js) throw new Error(err ? (err.name === 'AbortError' ? 'server tidak menjawab' : err.message) : 'gagal');
+    const src = A, dst = Bs || A;
+    js.distances.forEach((row, si) => row.forEach((m, di) => { if (m != null && isFinite(m)) { D[src[si] * n + dst[di]] = m / 1000; if (sym) D[dst[di] * n + src[si]] = m / 1000; } }));
+  }
+  // samakan dua arah (jalan satu arah dirata-rata)
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = D[i * n + j], b = D[j * n + i];
+    const v = a >= 0 && b >= 0 ? (a + b) / 2 : a >= 0 ? a : b;
+    D[i * n + j] = D[j * n + i] = v;
+  }
+  // pasangan yang tidak diambil (berjauhan): jarak terpendek lewat titik-titik lain (Floyd–Warshall)
+  let miss = 0; for (let i = 0; i < n * n; i++) if (D[i] < 0) miss++;
+  if (miss) {
+    if (n <= 900) {
+      for (let i = 0; i < n * n; i++) if (D[i] < 0) D[i] = Infinity;
+      for (let k = 0; k < n; k++) { const kn = k * n; for (let i = 0; i < n; i++) { const dik = D[i * n + k]; if (dik === Infinity) continue; const ii = i * n; for (let j = 0; j < n; j++) { const v = dik + D[kn + j]; if (v < D[ii + j]) D[ii + j] = v; } } }
+    }
+    const f = readFormRaw().roadFactor;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (!(D[i * n + j] >= 0) || D[i * n + j] === Infinity) D[i * n + j] = kmBetween(pts[i], pts[j]) * f;
+  }
+  return { n, d: D, idx: new Map(pts.map((p, i) => [p.k, i])), req: jobs.length };
+}
+function roadCacheGet(h) {
+  try { const raw = localStorage.getItem('jks-road:' + h); if (!raw) return null; const o = JSON.parse(raw); const bin = atob(o.d); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return { n: o.n, d: new Float32Array(u8.buffer), keys: o.keys }; } catch (e) { return null; }
+}
+function roadCachePut(h, M, keys) {
+  try {
+    const u8 = new Uint8Array(M.d.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    const list = JSON.parse(localStorage.getItem('jks-road-list') || '[]').filter(x => x !== h); list.push(h);
+    while (list.length > 3) { localStorage.removeItem('jks-road:' + list.shift()); }
+    localStorage.setItem('jks-road:' + h, JSON.stringify({ n: M.n, d: btoa(bin), keys }));
+    localStorage.setItem('jks-road-list', JSON.stringify(list));
+  } catch (e) { /* penyimpanan browser penuh: abaikan */ }
+}
+// pastikan tabel jarak jalan untuk toko-toko ini sudah ada (ambil dari server peta bila perlu)
+async function ensureRoad(stores) {
+  if (!$('s-roadReal').checked || state.sample || !stores || !stores.length) return;
+  const pts = roadKeyPts(stores), base = roadUrl();
+  const h = fnv(base + '|' + pts.map(p => p.k).join(';'));
+  if (state.roadM && state.roadM.hash === h) return;
+  const cached = roadCacheGet(h);
+  if (cached && cached.n === pts.length) { state.roadM = { n: cached.n, d: cached.d, idx: new Map(pts.map((p, i) => [p.k, i])), hash: h }; renderSetSum(); return; }
+  const t0 = Date.now();
+  busy(true, 'Mengambil jarak jalan dari peta…');
+  try {
+    const M = await fetchRoadMatrix(pts, base, (i, nn) => busy(true, `Mengambil jarak jalan dari peta… ${i}/${nn} (±${Math.max(1, Math.round((nn - i) * ROAD_GAP() / 1000))} detik lagi). Hanya sekali per file.`));
+    M.hash = h; state.roadM = M; roadCachePut(h, M, pts.map(p => p.k));
+    toast('Jarak jalan ' + pts.length + ' titik sudah diambil dari peta (' + Math.round((Date.now() - t0) / 1000) + ' detik). Tersimpan di browser ini.');
+  } catch (e) {
+    console.error(e); state.roadM = { hash: h, fail: e.message || String(e) };
+    toast('Peta jalan tidak bisa diambil (' + (e.message || e) + '). JKS disusun dengan perkiraan garis lurus × faktor belokan.');
+  }
+  busy(false); renderSetSum();
+}
+['s-roadReal', 's-roadUrl'].forEach(id => $(id).addEventListener('change', () => { if (id === 's-roadUrl') state.roadM = null; renderSetSum(); }));
+
 // ---------- saran jumlah salesman ----------
 let saranCache = { key: '', val: null };
 function saranSales() {
   if (state.editMode || !state.valid || !state.valid.stores.length) return null;
   let cfg; try { cfg = readForm(); } catch (e) { return null; }
-  const key = state.valid.stores.length + '|' + state.valid.stores[0].kode + '|' + state.valid.stores[state.valid.stores.length - 1].kode + '|' + JSON.stringify(Object.assign({}, cfg, { nSales: 0 }));
+  const key = state.valid.stores.length + '|' + state.valid.stores[0].kode + '|' + state.valid.stores[state.valid.stores.length - 1].kode + '|' + JSON.stringify(Object.assign({}, cfg, { nSales: 0, roadM: cfg.roadM ? cfg.roadM.hash : null }));
   if (saranCache.key === key) return saranCache.val;
   let val = null;
   try {
@@ -2756,7 +2888,9 @@ function saranSales() {
   } catch (e) { console.error(e); }
   saranCache = { key, val }; return val;
 }
-function cariSales() {
+async function cariSales() {
+  if (!saranSales()) return;
+  await ensureRoad(state.valid.stores);
   const sg = saranSales(); if (!sg) return;
   const cfg0 = readForm(); const tried = new Map();
   const metr = R => { const a = R.routes.filter(r => r.order.length), c = R.cfg; return { lewat: a.filter(r => r.sc.lastCheckin > c.lastCheckin).length, cap: a.filter(r => r.order.length > r.cap).length, kurang: a.filter(r => r.order.length < r.min).length, tokoHari: R.rows.length / Math.max(1, a.length), jam: a.reduce((x, r) => x + r.sc.jam, 0) / Math.max(1, a.length) }; };
@@ -3060,7 +3194,7 @@ function mapData() {
 
 // ---------- susun ----------
 let runConfirmT = 0;
-$('btn-run').onclick = () => {
+$('btn-run').onclick = async () => {
   if (!state.valid || !state.valid.stores.length) { toast('Upload data toko dulu (langkah 1)'); return; }
   if (state.edits.length && Date.now() > runConfirmT) {
     runConfirmT = Date.now() + 5000;
@@ -3069,6 +3203,7 @@ $('btn-run').onclick = () => {
     return;
   }
   $('btn-run').textContent = '3 · Susun JKS'; runConfirmT = 0;
+  await ensureRoad(state.valid.stores);
   const cfg = readForm();
   if (cfg.zoneMid <= cfg.zoneNear) { toast('Batas zona Sedang harus lebih besar dari zona Dekat'); return; }
   if (cfg.lastCheckin <= cfg.start + cfg.svc) { toast('Batas check-in harus lebih lambat dari jam berangkat'); return; }
@@ -3520,8 +3655,9 @@ function revalidateEdit() {
   $('btn-show').disabled = !E.stores.length; $('btn-fix').disabled = !E.stores.length;
   fxEcHint();
 }
-$('btn-show').onclick = () => {
+$('btn-show').onclick = async () => {
   const E = state.editPrep || buildEditStores(); if (!E.stores.length) return;
+  await ensureRoad(E.stores);
   const maxDay = Math.max(...E.stores.map(s => s.day));
   if (maxDay >= 5) $('s-days').value = '6';
   $('s-nSales').value = E.names.length;
@@ -3590,8 +3726,9 @@ function jksMetrics(R) {
   return { irisan, lewat: act.filter(r => r.sc.lastCheckin > c.lastCheckin).length, cap: act.filter(r => r.order.length > r.cap).length, kurang: act.filter(r => r.order.length < r.min).length, stray, kec: Object.keys(kec).length ? Object.values(kec).filter(s => s.size > 1).length : null, km: Math.round(act.reduce((a, r) => a + r.sc.km, 0)), last: Math.max(...act.map(r => r.sc.lastCheckin)), spread: Math.max(...J) - Math.min(...J), kunj: R.rows.length };
 }
 const jenisTxt = (freq, phase) => freq >= 4 ? 'M1' : phase === 1 ? 'M2C24' : 'M2C13';
-$('btn-fix').onclick = () => {
+$('btn-fix').onclick = async () => {
   const E = state.editPrep || buildEditStores(); if (!E.stores.length) return;
+  await ensureRoad(E.stores);
   const level = (document.querySelector('input[name="fixlvl"]:checked') || {}).value || 'sedang';
   const maxDay = Math.max(...E.stores.map(s => s.day));
   if (maxDay >= 5) $('s-days').value = '6';
@@ -3675,7 +3812,7 @@ $('btn-export').onclick = () => {
   R.summary.forEach(s => sum.push([salesName(s.sales), s.toko, ...s.kelas, ...s.jenis, ...s.zona, s.kunjungan, s.jalur, +s.rataToko.toFixed(1), +s.rataJam.toFixed(2), +s.maxJam.toFixed(2), fmt(s.lastMax), Math.round(s.km2), s.lewat, s.lewatCap]));
   sum.push([], ['Pengaturan yang dipakai'],
     ['Titik depo', c.depotLat + ', ' + c.depotLng], ['Jumlah salesman', c.nSales], ['Hari kerja per pekan', c.days], ['Berangkat dari kantor (depo)', fmt(c.start)], ['Batas check-in terakhir', fmt(c.lastCheckin)],
-    ['Waktu di toko (menit)', c.svc], ['Istirahat (menit)', c.rest], ['Faktor belokan', c.roadFactor], ['Kecepatan', c.v1 + ' km/jam untuk ' + c.vBreak + ' km pertama, ' + c.v2 + ' km/jam sisanya'],
+    ['Waktu di toko (menit)', c.svc], ['Istirahat (menit)', c.rest], ['Jarak antar toko', c.roadReal ? 'Jalan sebenarnya dari peta jalan (OSRM, data OpenStreetMap)' : 'Perkiraan: garis lurus × ' + c.roadFactor], ['Kecepatan', c.v1 + ' km/jam untuk ' + c.vBreak + ' km pertama, ' + c.v2 + ' km/jam sisanya'],
     ['Zona', 'Dekat ≤' + c.zoneNear + ' km, Sedang ≤' + c.zoneMid + ' km, Jauh >' + c.zoneMid + ' km'], ['Kapasitas per hari', 'Dekat ' + c.capNear + ', Sedang ' + c.capMid + ', Jauh ' + c.capFar],
     c.basis === 'ec' ? ['Jenis kunjungan', 'Dari rata-rata EC 3 bulan: EC ≥ ' + c.ecM1 + ' → M1, di bawahnya (termasuk EC 0) → M2'] : ['Jenis kunjungan per kelas', JKS.KELAS.map(k => KL(k) + ' ' + fLabel(c['f' + k])).join(', ')], ['Logika wilayah', [c.atomize ? 'atom toko satu titik' : '', c.gapAware ? 'hindari celah/sungai' : '', c.kecBlock ? 'blok kecamatan' : ''].filter(Boolean).join(', ') || 'standar'], ['Edit supervisor', state.edits.length + ' perubahan'], ['Disusun', new Date().toLocaleString('id-ID') + (state.sample ? ' (data contoh sintetis)' : ' · ' + state.fileName)]);
   const ws2 = XLSX.utils.aoa_to_sheet(sum); ws2['!cols'] = [{ wch: 26 }].concat(new Array(23).fill({ wch: 12 }));
