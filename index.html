@@ -883,6 +883,11 @@ tr.click { cursor: pointer; } tr.click td:first-child { white-space: nowrap; } t
 .btn.xl-export:active { transform: translateY(1px); box-shadow: none; }
 .restop { border-left: 4px solid #1d6f42; }
 .setsum > div.clk { cursor: pointer; border-radius: 6px; }
+.lnk { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: 12.5px; }
+ol.dasar { margin: 0 0 10px; padding-left: 20px; line-height: 1.55; font-size: 14px; } ol.dasar li { margin: 0 0 6px; }
+table.dasar-t { font-size: 12.5px; } table.dasar-t th { white-space: normal; vertical-align: bottom; } table.dasar-t tr.tot td { font-weight: 600; border-top: 2px solid var(--line, #ccd); }
+.dasar-h { font-size: 15px; margin: 14px 0 6px; }
+dialog.dlg#dlg-dasar { width: min(1000px, calc(100vw - 24px)); }
 .rd.ok { color: #17663a; } .rd.warn { color: #9a5b00; }
 .saran { margin-top: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .saran small { color: var(--muted); }
@@ -1145,7 +1150,7 @@ dialog.dlg { border-radius: 18px; }
           <summary>Opsi lanjutan</summary>
           <div style="display:grid;gap:8px;margin-top:10px">
             <label class="tg"><input type="checkbox" id="fx-ec"> <b>Ubah M1/M2 dari rata-rata EC 3 bulan</b></label>
-            <div class="field" id="fx-ec-f" style="max-width:220px"><label for="fx-ecM1">EC minimal untuk M1</label><div class="unit"><input type="number" step="0.1" min="0.1" id="fx-ecM1" value="3"><em>EC/bln</em></div></div>
+            <div class="field" id="fx-ec-f" style="max-width:220px"><label for="fx-ecM1">EC minimal untuk M1</label><div class="unit"><input type="number" step="0.1" min="0.1" id="fx-ecM1" value="2.1"><em>EC/bln</em></div></div>
             <p class="hint" id="fx-ec-hint"></p>
             <p class="hint">Toko yang tidak boleh dipindah: beri kolom <b>Kunci</b> berisi "Ya" di file. Jenis kunjungan (M1/M2) tidak diubah kecuali opsi di atas dicentang; pekan C13/C24 bisa bergeser.</p>
           </div>
@@ -1250,6 +1255,13 @@ dialog.dlg { border-radius: 18px; }
     </main>
   </div>
 </div>
+<dialog class="dlg" id="dlg-dasar" aria-labelledby="dlg-dasar-t">
+  <form method="dialog">
+    <div class="dlg-head"><h2 id="dlg-dasar-t">Dasar perhitungan jumlah salesman</h2><button class="dlg-x" type="button" id="dlg-dasar-x" aria-label="Tutup">×</button></div>
+    <div class="dlg-body" id="dasar-body"></div>
+    <div class="dlg-foot"><button class="btn primary" type="button" id="dlg-dasar-ok">Tutup</button></div>
+  </form>
+</dialog>
 <dialog class="dlg" id="dlg-set" aria-labelledby="dlg-set-t">
   <form method="dialog">
     <div class="dlg-head"><h2 id="dlg-set-t">Pengaturan</h2><button class="dlg-x" type="button" id="dlg-set-x" aria-label="Tutup">×</button></div>
@@ -1279,6 +1291,7 @@ dialog.dlg { border-radius: 18px; }
             <div class="field"><label for="s-lastCheckin">Batas check-in terakhir</label><input type="time" id="s-lastCheckin"></div>
             <div class="field"><label for="s-svc">Waktu di toko</label><div class="unit"><input type="number" min="5" max="120" id="s-svc"><em>menit</em></div></div>
             <div class="field"><label for="s-rest">Istirahat</label><div class="unit"><input type="number" min="0" max="120" id="s-rest"><em>menit</em></div></div>
+            <div class="field"><label for="s-restFri">Istirahat hari Jumat</label><div class="unit"><input type="number" min="0" max="180" id="s-restFri"><em>menit</em></div></div>
             <div class="field"><label for="s-restAt">Istirahat mulai sekitar</label><input type="time" id="s-restAt"></div>
           </div>
           <div data-tab="jarak" class="sgroup">
@@ -1346,7 +1359,8 @@ dialog.dlg { border-radius: 18px; }
     start: 8 * 60 + 30,     // 08.30 berangkat dari kantor/depo
     lastCheckin: 16 * 60,   // 16.00
     svc: 17,                // menit di toko (time study joint visit Nov 2026)
-    rest: 30,               // istirahat
+    rest: 60,               // istirahat
+    restFri: 90,            // istirahat hari Jumat (salat Jumat)
     restAt: 12 * 60,        // istirahat diambil saat tiba >= 12.00
     days: 6, weeks: 4,
     roadFactor: 1.4,
@@ -1359,7 +1373,7 @@ dialog.dlg { border-radius: 18px; }
     atomize: true,      // toko di titik yang hampir sama (<= 60 m) selalu satu jalur
     gapAware: true,     // hindari wilayah yang memotong celah (sungai, sawah, lahan kosong)
     kecBlock: false,    // 1 kecamatan utuh = 1 salesman
-    ecM1: 3,                    // rata-rata EC >= ini -> M1; di bawahnya M2; EC 0 juga M2
+    ecM1: 2.1,                  // rata-rata EC >= ini -> M1; di bawahnya M2; EC 0 juga M2
     maxDistKm: 100              // jarak jalan maks dari depo sebelum dianggap salah titik
   };
   const DAY_NAMES = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -1389,6 +1403,8 @@ dialog.dlg { border-radius: 18px; }
     if (RM) RM.f = c.roadFactor;
     c.roadReal = !!RM;
     c.road = (a, b) => { if (RM) { const v = roadKm(a, b); if (v === v) return v; } return hav(a.lat, a.lng, b.lat, b.lng) * c.roadFactor; };
+    c.restOf = d => (d === 4 && isFinite(c.restFri) && c.restFri >= 0) ? c.restFri : c.rest; // indeks 4 = Jumat
+    c.restAvg = c.days > 4 && isFinite(c.restFri) && c.restFri >= 0 ? (c.rest * (c.days - 1) + c.restFri) / c.days : c.rest; // rata-rata istirahat per hari kerja
     c.travel = km => (Math.min(km, c.vBreak) / c.v1 + Math.max(km - c.vBreak, 0) / c.v2) * 60;
     c.depot = { lat: c.depotLat, lng: c.depotLng };
     c.zoneOf = km => km <= c.zoneNear ? 'Dekat' : km <= c.zoneMid ? 'Sedang' : 'Jauh';
@@ -1482,20 +1498,21 @@ dialog.dlg { border-radius: 18px; }
   }
 
   // ---------- rute ----------
-  function schedule(order, c) {
+  function schedule(order, c, d) {
+    const rest = c.restOf ? c.restOf(d) : c.rest;
     let t = c.start, prev = c.depot, km = 0, rested = false;
     const stops = [];
     for (const s of order) {
       const d = c.road(prev, s);
       km += d; t += c.travel(d);
-      if (!rested && t >= c.restAt) { t += c.rest; rested = true; }
+      if (!rested && t >= c.restAt) { t += rest; rested = true; }
       stops.push({ s, checkin: t, legKm: d });
       t += c.svc; prev = s;
     }
     const back = order.length ? c.road(prev, c.depot) : 0;
     const lastCheckin = stops.length ? stops[stops.length - 1].checkin : c.start;
     let end = t + c.travel(back);
-    if (!rested && order.length) end += c.rest;
+    if (!rested && order.length) end += rest;
     return { stops, lastCheckin, end, kmOut: km, km: km + back, jam: order.length ? (end - c.start) / 60 : 0 };
   }
 
@@ -1933,8 +1950,10 @@ dialog.dlg { border-radius: 18px; }
       const perWeek = s.freq / W;
       // beban dalam "hari kerja per pekan": mana yang lebih mengikat, jam atau kapasitas toko
       // kapasitas efektif jalur di lokasi toko ini: rumus aturan 3, dibatasi standar zona
-      const win = c.lastCheckin - c.start - c.travel(s.distKm) - c.rest;
-      s.effCap = Math.max(1, Math.min(c.capOf(s.zona), 1 + win / (c.svc + Math.max(s.intra, 3))));
+      const win = c.lastCheckin - c.start - c.travel(s.distKm) - c.restAvg;
+      s.tFirst = c.travel(s.distKm); s.win = win; s.perToko = c.svc + Math.max(s.intra, 3);
+      s.capJam = Math.max(1, 1 + win / s.perToko); s.capZona = c.capOf(s.zona);
+      s.effCap = Math.max(1, Math.min(s.capZona, s.capJam));
       s.wt = perWeek / s.effCap;
     });
     if (c.atomize) computeAtoms(stores);
@@ -1954,7 +1973,7 @@ dialog.dlg { border-radius: 18px; }
         let near = Infinity; g.forEach(p => { if (p.distKm < near) near = p.distKm; });
         const ds = g.map(p => p.distKm).sort((a, b) => a - b);
         const cap = c.capOf(c.zoneOf(ds[ds.length - 1]));
-        const tmin = g.reduce((a, p) => a + (p.freq / W) * (c.svc + p.intra) * dm(p), 0) + c.travel(near) + c.rest;
+        const tmin = g.reduce((a, p) => a + (p.freq / W) * (c.svc + p.intra) * dm(p), 0) + c.travel(near) + c.restAvg;
         return Math.max(vis / cap, tmin / (c.lastCheckin - c.start + c.svc));
       };
       const dm = p => (dmult && dmult.get(p.kode)) || 1;
@@ -1973,7 +1992,7 @@ dialog.dlg { border-radius: 18px; }
     const members = (s, w, d) => stores.filter(x => x.sales === s && x.day === d && weeksOf(x).includes(w));
     const routeCap = list => { if (!list.length) return c.capNear; const ds = list.map(x => x.distKm).sort((a, b) => a - b); return c.capOf(c.zoneOf(ds[ds.length - 1])); };
     const routeMin = list => { if (!list.length) return c.minNear; const ds = list.map(x => x.distKm).sort((a, b) => a - b); return c.minOf(c.zoneOf(ds[ds.length - 1])); };
-    const rebuild = (s, w, d) => { const list = members(s, w, d); const ord = orderRoute(list, c); const sc = schedule(ord, c); R.set(key(s, w, d), { s, w, d, order: ord, sc, cap: routeCap(list), min: routeMin(list) }); };
+    const rebuild = (s, w, d) => { const list = members(s, w, d); const ord = orderRoute(list, c); const sc = schedule(ord, c, d); R.set(key(s, w, d), { s, w, d, order: ord, sc, cap: routeCap(list), min: routeMin(list) }); };
     for (let s = 0; s < S; s++) for (let w = 0; w < W; w++) for (let d = 0; d < Dn; d++) rebuild(s, w, d);
 
     const overflow = r => Math.max(0, r.sc.lastCheckin - c.lastCheckin) + Math.max(0, r.order.length - r.cap) * 30;
@@ -1985,7 +2004,7 @@ dialog.dlg { border-radius: 18px; }
       let best = null;
       for (let p = 0; p <= r.order.length; p++) {
         const ord = r.order.slice(0, p).concat([st], r.order.slice(p));
-        const sc = schedule(ord, c);
+        const sc = schedule(ord, c, r.d);
         if (!best || sc.lastCheckin < best.sc.lastCheckin) best = { ord, sc };
       }
       return best;
@@ -2027,7 +2046,7 @@ dialog.dlg { border-radius: 18px; }
       for (const w of weeksOf(tmp)) {
         const r = R.get(key(o.s, w, o.d));
         const cur = r.order.filter(x => x !== st);
-        const base = cur.length === r.order.length ? r : { order: cur, sc: schedule(cur, c) };
+        const base = cur.length === r.order.length ? r : { order: cur, sc: schedule(cur, c, o.d), d: o.d };
         const ins = tryInsert(base, st);
         const cap = routeCap(ins.ord);
         if (ins.sc.lastCheckin > c.lastCheckin - 3 || ins.ord.length > cap) return null;
@@ -2388,7 +2407,7 @@ dialog.dlg { border-radius: 18px; }
       const cap = list.length ? c.capOf(c.zoneOf(ds[ds.length - 1])) : c.capNear;
       const min = list.length ? c.minOf(c.zoneOf(ds[ds.length - 1])) : c.minNear;
       const order = orderRoute(list, c);
-      R.set(key(s, w, d), { s, w, d, order, sc: schedule(order, c), cap, min });
+      R.set(key(s, w, d), { s, w, d, order, sc: schedule(order, c, d), cap, min });
     }
     return assemble(stores, R, c, key);
   }
@@ -2460,11 +2479,25 @@ dialog.dlg { border-radius: 18px; }
         info.push({ d, a: Math.atan2(my, mx) });
       }
       info.sort((a, b) => a.a - b.a);
-      const map = new Map(info.map((x, i) => [x.d, i]));
+      // urutan searah jarum jam tetap; titik mulainya dipilih supaya hari yang jatuh di Jumat (istirahat lebih lama) paling longgar
+      const used = info.filter(x => x.a !== 99), empty = info.filter(x => x.a === 99);
+      let bestRot = 0, bestSc = Infinity;
+      if (c.days > 4 && c.restOf(4) !== c.rest && used.length > 1) {
+        for (let rot = 0; rot < used.length; rot++) {
+          const seq = used.slice(rot).concat(used.slice(0, rot)).concat(empty);
+          const fri = seq[4]; if (!fri) continue;
+          let late = 0, load = 0;
+          for (let w = 0; w < c.weeks; w++) { const r = R.get(key(s, w, fri.d)); if (!r || !r.order.length) continue; const sc = schedule(r.order, c, 4); late += Math.max(0, sc.lastCheckin - c.lastCheckin); load += sc.lastCheckin; }
+          const score = late * 1000 + load + rot * 1e-3;
+          if (score < bestSc) { bestSc = score; bestRot = rot; }
+        }
+      }
+      const seqF = used.slice(bestRot).concat(used.slice(0, bestRot)).concat(empty);
+      const map = new Map(seqF.map((x, i) => [x.d, i]));
       const old = [];
       for (let w = 0; w < c.weeks; w++) for (let d = 0; d < c.days; d++) old.push([w, d, R.get(key(s, w, d))]);
       stores.forEach(x => { if (x.sales === s) x.day = map.get(x.day); });
-      old.forEach(([w, d, r]) => { const nd = map.get(d); r.d = nd; R.set(key(s, w, nd), r); });
+      old.forEach(([w, d, r]) => { const nd = map.get(d); r.d = nd; if (r.order.length) r.sc = schedule(r.order, c, nd); R.set(key(s, w, nd), r); });
     }
   }
 
@@ -2696,7 +2729,7 @@ const jenisLabel = st => { const j = JKS.jenisOf(st); return j === 'M1' ? 'M1 ·
 
 // ---------- pengaturan ----------
 const timeKeys = ['start', 'lastCheckin', 'restAt'];
-const numKeys = ['depotLat', 'depotLng', 'nSales', 'days', 'svc', 'rest', 'roadFactor', 'vBreak', 'v1', 'v2', 'zoneNear', 'zoneMid', 'capNear', 'capMid', 'capFar', 'minNear', 'minMid', 'minFar', 'fFA', 'fFP', 'fA', 'fB', 'fC', 'fNT', 'ecM1'];
+const numKeys = ['depotLat', 'depotLng', 'nSales', 'days', 'svc', 'rest', 'restFri', 'roadFactor', 'vBreak', 'v1', 'v2', 'zoneNear', 'zoneMid', 'capNear', 'capMid', 'capFar', 'minNear', 'minMid', 'minFar', 'fFA', 'fFP', 'fA', 'fB', 'fC', 'fNT', 'ecM1'];
 const toTime = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const fromTime = s => { const [h, m] = String(s || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
 function setForm(cfg) {
@@ -2723,7 +2756,7 @@ function zoneBar() {
   $('zonebar').innerHTML = `<span>Dekat ≤${esc(n)} km</span><span>Sedang ${esc(n)}–${esc(m)} km</span><span>Jauh &gt;${esc(m)} km</span>`;
 }
 function basisUI() {
-  const ec = $('s-basis').value === 'ec', thr = $('s-ecM1').value || 3;
+  const ec = $('s-basis').value === 'ec', thr = $('s-ecM1').value || 2.1;
   $('ec-field').hidden = !ec;
   ['s-fFA', 's-fFP', 's-fA', 's-fB', 's-fC', 's-fNT'].forEach(id => { $(id).closest('.field').hidden = ec; });
   $('ec-hint').innerHTML = ec
@@ -2742,9 +2775,9 @@ function renderSetSum() {
   const jenis = v('basis') === 'ec' ? (ecAda() ? `Dari rata-rata EC · M1 jika EC ≥ ${esc(v('ecM1'))}` : 'Dari kelas toko <small>(file tanpa kolom EC)</small>') : 'Dari kelas toko';
   const wil = [$('s-atomize').checked && 'atom', $('s-gapAware').checked && 'hindari celah', $('s-kecBlock').checked && 'blok kecamatan'].filter(Boolean).join(' · ') || 'standar';
   const rows = [];
-  if (!edit) { const sg = saranSales(); rows.push(['Salesman', `<span class="stepper"><button type="button" id="ns-dn" aria-label="Kurangi salesman">−</button><output id="ns-v">${esc(v('nSales'))}</output><button type="button" id="ns-up" aria-label="Tambah salesman">+</button></span>` + (sg ? `<div class="saran">Perkiraan kebutuhan: <b>${sg.n} salesman</b> <small>(${nf1(sg.need)} dari hitungan beban)</small><button type="button" class="btn mini" id="ns-cek">Cari jumlah yang pas</button></div>` : '')]); }
+  if (!edit) { const sg = saranSales(); rows.push(['Salesman', `<span class="stepper"><button type="button" id="ns-dn" aria-label="Kurangi salesman">−</button><output id="ns-v">${esc(v('nSales'))}</output><button type="button" id="ns-up" aria-label="Tambah salesman">+</button></span>` + (sg ? `<div class="saran">Perkiraan kebutuhan: <b>${sg.n} salesman</b> <small>(${nf1(sg.need)} dari hitungan beban)</small><button type="button" class="btn mini" id="ns-cek">Cari jumlah yang pas</button><button type="button" class="lnk" id="ns-dasar">Lihat dasar perhitungan</button></div>` : '')]); }
   rows.push(['Depo', isDef ? 'Bandung Selatan <small>(nilai awal)</small>' : `${esc((+v('depotLat')).toFixed(4))}, ${esc((+v('depotLng')).toFixed(4))}`]);
-  rows.push(['Jam kerja', `${v('days')} hari · berangkat dari kantor ${esc(v('start'))}<br>Check-in terakhir maks ${esc(v('lastCheckin'))} <small>· ${esc(v('svc'))} mnt/toko</small>`]);
+  rows.push(['Jam kerja', `${v('days')} hari · berangkat dari kantor ${esc(v('start'))}<br>Check-in terakhir maks ${esc(v('lastCheckin'))} <small>· ${esc(v('svc'))} mnt/toko · istirahat ${esc(v('rest'))} mnt, Jumat ${esc(v('restFri'))} mnt</small>`]);
   rows.push(['Toko per hari', `Maksimal ${esc(v('capNear'))} / ${esc(v('capMid'))} / ${esc(v('capFar'))}<br>Minimal ${esc(v('minNear'))} / ${esc(v('minMid'))} / ${esc(v('minFar'))} <small>(dekat / sedang / jauh)</small>`]);
   rows.push(['Zona', `Dekat ≤${esc(near)} · sedang ≤${esc(mid)} · jauh >${esc(mid)} km`]);
   { const rs = roadStatus(); rows.push(['Jarak', `<span class="rd ${rs.cls}">${rs.t}</span>`]); }
@@ -2756,6 +2789,7 @@ function renderSetSum() {
     const step = d => { const n = Math.max(1, Math.min(30, (+v('nSales') || 1) + d)); $('s-nSales').value = n; $('s-nSales').dispatchEvent(new Event('change', { bubbles: true })); renderSetSum(); };
     $('ns-dn').onclick = () => step(-1); $('ns-up').onclick = () => step(1);
     if ($('ns-cek')) $('ns-cek').onclick = cariSales;
+    if ($('ns-dasar')) $('ns-dasar').onclick = openDasar;
   }
 }
 // ---------- jarak jalan sebenarnya (OSRM) ----------
@@ -2874,6 +2908,38 @@ async function ensureRoad(stores) {
 
 // ---------- saran jumlah salesman ----------
 let saranCache = { key: '', val: null };
+// rincian dasar perhitungan jumlah salesman (dipakai di layar dan di Excel)
+function saranDetail(stores, cfg, keepFreq) {
+  const c = JKS.makeCtx(cfg);
+  const st = stores.map(x => { const y = Object.assign({}, x); if (keepFreq) y.fixFreq = x.freq; else delete y.fixFreq; return y; });
+  JKS._prep(st, c);
+  const Z = ['Dekat', 'Sedang', 'Jauh'].map(z => {
+    const g = st.filter(x => x.zona === z); const n = g.length || 1;
+    const kunj = g.reduce((a, x) => a + x.freq / c.weeks, 0), hari = g.reduce((a, x) => a + x.wt, 0);
+    return { z, toko: g.length, m1: g.filter(x => x.freq >= 4).length, m2: g.filter(x => x.freq < 4).length, kunj, hari,
+      tFirst: g.reduce((a, x) => a + x.tFirst, 0) / n, perToko: g.reduce((a, x) => a + x.perToko, 0) / n, capJam: g.reduce((a, x) => a + x.capJam, 0) / n,
+      capZona: c.capOf(z), capPakai: hari ? kunj / hari : 0, jarak: g.reduce((a, x) => a + x.distKm, 0) / n };
+  });
+  const kunj = Z.reduce((a, z) => a + z.kunj, 0), hari = Z.reduce((a, z) => a + z.hari, 0), need = hari / c.days;
+  return { Z, kunj, hari, need, n: Math.max(1, Math.ceil(need * 1.05 - 0.05)), c, toko: st.length, m1: st.filter(x => x.freq >= 4).length, m2: st.filter(x => x.freq < 4).length };
+}
+function saranHTML(D, used) {
+  const c = D.c, f1 = nf1, f0 = nf0, jam = m => fmt(m);
+  const kerja = c.lastCheckin - c.start;
+  const rows = D.Z.filter(z => z.toko).map(z => `<tr><td>${z.z}</td><td class="n">${f0(z.toko)}</td><td class="n">${f0(z.m1)} · ${f0(z.m2)}</td><td class="n">${f1(z.kunj)}</td><td class="n">${f0(z.tFirst)} mnt</td><td class="n">${f1(z.perToko)} mnt</td><td class="n">${f1(z.capJam)}</td><td class="n">${f0(z.capZona)}</td><td class="n"><b>${f1(z.capPakai)}</b></td><td class="n"><b>${f1(z.hari)}</b></td></tr>`).join('');
+  return `<ol class="dasar">
+  <li><b>Kunjungan yang harus dilakukan.</b> ${f0(D.toko)} toko: ${f0(D.m1)} toko M1 (dikunjungi tiap pekan) dan ${f0(D.m2)} toko M2 (2 pekan sekali). Jadi <b>${f1(D.kunj)} kunjungan per pekan</b> (${f0(D.kunj * c.weeks)} kunjungan per 4 pekan).</li>
+  <li><b>Kemampuan 1 salesman per hari.</b> Waktu kerja dari berangkat ${jam(c.start)} sampai check-in terakhir ${jam(c.lastCheckin)} = ${f0(kerja)} menit, dikurangi istirahat ${c.restAvg !== c.rest ? 'rata-rata ' + f0(c.restAvg) + ' menit (' + f0(c.rest) + ' menit, Jumat ' + f0(c.restFri) + ' menit)' : f0(c.rest) + ' menit'} dan perjalanan dari depo ke toko pertama. Sisa waktunya dibagi waktu per toko (${f0(c.svc)} menit di toko + perjalanan ke toko berikutnya). Hasilnya dibatasi maksimal toko per hari sesuai zona. Jarak memakai ${c.roadReal ? 'jarak jalan sebenarnya dari peta' : 'perkiraan garis lurus × ' + String(c.roadFactor).replace('.', ',')}.</li>
+  <li><b>Hari kerja salesman yang dibutuhkan per pekan</b> = kunjungan per pekan ÷ kemampuan per hari, dihitung per toko lalu dijumlah per zona:</li>
+  </ol>
+  <div class="tbl-wrap"><table class="dasar-t"><tr><th>Zona</th><th class="n">Toko</th><th class="n">M1 · M2</th><th class="n">Kunjungan per pekan</th><th class="n">Depo → toko pertama</th><th class="n">Waktu per toko</th><th class="n">Kemampuan menurut jam</th><th class="n">Maks zona</th><th class="n">Kemampuan dipakai (toko/hari)</th><th class="n">Hari kerja dibutuhkan per pekan</th></tr>
+  ${rows}<tr class="tot"><td>Total</td><td class="n">${f0(D.toko)}</td><td class="n">${f0(D.m1)} · ${f0(D.m2)}</td><td class="n">${f1(D.kunj)}</td><td></td><td></td><td></td><td></td><td class="n">${f1(D.hari ? D.kunj / D.hari : 0)}</td><td class="n"><b>${f1(D.hari)}</b></td></tr></table></div>
+  <ol class="dasar" start="4">
+  <li><b>Jumlah salesman</b> = ${f1(D.hari)} hari kerja ÷ ${f0(c.days)} hari kerja per salesman per pekan = <b>${f1(D.need)} salesman</b>. Dibulatkan ke atas dengan cadangan 5% (toko tidak bisa dibagi rata sempurna antar hari) → <b>saran ${f0(D.n)} salesman</b>.</li>
+  <li><b>Dicek dengan menyusun sungguhan.</b> Tombol "Cari jumlah yang pas" menyusun JKS lengkap dengan beberapa jumlah salesman dan memilih jumlah paling sedikit yang tidak punya jalur lewat jam ${jam(c.lastCheckin)} dan tidak melebihi maksimal toko per hari. Angka dari langkah ini yang paling bisa dipegang.</li>
+  ${used ? `<li>JKS ini memakai <b>${f0(used)} salesman</b>.</li>` : ''}
+  </ol>`;
+}
 function saranSales() {
   if (state.editMode || !state.valid || !state.valid.stores.length) return null;
   let cfg; try { cfg = readForm(); } catch (e) { return null; }
@@ -2881,10 +2947,8 @@ function saranSales() {
   if (saranCache.key === key) return saranCache.val;
   let val = null;
   try {
-    const c = JKS.makeCtx(cfg); const st = state.valid.stores.map(x => { const y = Object.assign({}, x); delete y.fixFreq; return y; });
-    JKS._prep(st, c);
-    const need = st.reduce((a, x) => a + (x.wt || 0), 0) / c.days;
-    val = { need, n: Math.max(1, Math.ceil(need * 1.05 - 0.05)) };
+    const D = saranDetail(state.valid.stores, cfg, false);
+    val = { need: D.need, n: D.n, D };
   } catch (e) { console.error(e); }
   saranCache = { key, val }; return val;
 }
@@ -2941,6 +3005,18 @@ function openSet(tab) { setTab(tab || 'depo'); if (dlgSet.showModal) dlgSet.show
 function closeSet() { if (dlgSet.close) dlgSet.close(); else dlgSet.removeAttribute('open'); }
 $('btn-set').onclick = () => openSet();
 $('dlg-set-ok').onclick = closeSet; $('dlg-set-x').onclick = closeSet;
+function openDasar() {
+  const sg = saranSales(); if (!sg) return;
+  let extra = '';
+  if (state.saranRuns && state.saranRuns.size) {
+    const list = [...state.saranRuns.entries()].sort((a, b) => a[0] - b[0]);
+    extra = `<h3 class="dasar-h">Hasil uji susun ("Cari jumlah yang pas")</h3><div class="tbl-wrap"><table class="dasar-t"><tr><th>Salesman</th><th class="n">Jalur lewat jam</th><th class="n">Jalur lebih maks</th><th class="n">Rata-rata toko per hari</th></tr>${list.map(([n, t]) => `<tr><td>${n}</td><td class="n">${t.m.lewat}</td><td class="n">${t.m.cap}</td><td class="n">${nf1(t.m.tokoHari)}</td></tr>`).join('')}</table></div>`;
+  }
+  $('dasar-body').innerHTML = saranHTML(sg.D) + extra;
+  const d = $('dlg-dasar'); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+}
+const closeDasar = () => { const d = $('dlg-dasar'); if (d.close) d.close(); else d.removeAttribute('open'); };
+$('dlg-dasar-ok').onclick = closeDasar; $('dlg-dasar-x').onclick = closeDasar;
 dlgSet.addEventListener('close', renderSetSum);
 dlgSet.addEventListener('input', renderSetSum); dlgSet.addEventListener('change', renderSetSum);
 dlgSet.querySelector('form').addEventListener('submit', e => { e.preventDefault(); closeSet(); });
@@ -3812,7 +3888,7 @@ $('btn-export').onclick = () => {
   R.summary.forEach(s => sum.push([salesName(s.sales), s.toko, ...s.kelas, ...s.jenis, ...s.zona, s.kunjungan, s.jalur, +s.rataToko.toFixed(1), +s.rataJam.toFixed(2), +s.maxJam.toFixed(2), fmt(s.lastMax), Math.round(s.km2), s.lewat, s.lewatCap]));
   sum.push([], ['Pengaturan yang dipakai'],
     ['Titik depo', c.depotLat + ', ' + c.depotLng], ['Jumlah salesman', c.nSales], ['Hari kerja per pekan', c.days], ['Berangkat dari kantor (depo)', fmt(c.start)], ['Batas check-in terakhir', fmt(c.lastCheckin)],
-    ['Waktu di toko (menit)', c.svc], ['Istirahat (menit)', c.rest], ['Jarak antar toko', c.roadReal ? 'Jalan sebenarnya dari peta jalan (OSRM, data OpenStreetMap)' : 'Perkiraan: garis lurus × ' + c.roadFactor], ['Kecepatan', c.v1 + ' km/jam untuk ' + c.vBreak + ' km pertama, ' + c.v2 + ' km/jam sisanya'],
+    ['Waktu di toko (menit)', c.svc], ['Istirahat (menit)', c.rest], ['Istirahat hari Jumat (menit)', c.restFri], ['Jarak antar toko', c.roadReal ? 'Jalan sebenarnya dari peta jalan (OSRM, data OpenStreetMap)' : 'Perkiraan: garis lurus × ' + c.roadFactor], ['Kecepatan', c.v1 + ' km/jam untuk ' + c.vBreak + ' km pertama, ' + c.v2 + ' km/jam sisanya'],
     ['Zona', 'Dekat ≤' + c.zoneNear + ' km, Sedang ≤' + c.zoneMid + ' km, Jauh >' + c.zoneMid + ' km'], ['Kapasitas per hari', 'Dekat ' + c.capNear + ', Sedang ' + c.capMid + ', Jauh ' + c.capFar],
     c.basis === 'ec' ? ['Jenis kunjungan', 'Dari rata-rata EC 3 bulan: EC ≥ ' + c.ecM1 + ' → M1, di bawahnya (termasuk EC 0) → M2'] : ['Jenis kunjungan per kelas', JKS.KELAS.map(k => KL(k) + ' ' + fLabel(c['f' + k])).join(', ')], ['Logika wilayah', [c.atomize ? 'atom toko satu titik' : '', c.gapAware ? 'hindari celah/sungai' : '', c.kecBlock ? 'blok kecamatan' : ''].filter(Boolean).join(', ') || 'standar'], ['Edit supervisor', state.edits.length + ' perubahan'], ['Disusun', new Date().toLocaleString('id-ID') + (state.sample ? ' (data contoh sintetis)' : ' · ' + state.fileName)]);
   const ws2 = XLSX.utils.aoa_to_sheet(sum); ws2['!cols'] = [{ wch: 26 }].concat(new Array(23).fill({ wch: 12 }));
@@ -3844,6 +3920,21 @@ $('btn-export').onclick = () => {
     const ws6 = XLSX.utils.aoa_to_sheet(ed); ws6['!cols'] = [5, 11, 28, 34, 34, 20].map(w => ({ wch: w }));
     XLSX.utils.book_append_sheet(wb, ws6, 'Riwayat Edit');
   }
+  // dasar perhitungan jumlah salesman (dari toko & jenis kunjungan hasil ini)
+  try {
+    const D = saranDetail(R.stores, Object.assign({}, R.cfg, { roadM: roadNow() }), true), c = D.c;
+    const rowsD = [['Dasar perhitungan jumlah salesman'], [],
+      ['1. Kunjungan yang harus dilakukan'], ['Jumlah toko', D.toko], ['Toko M1 (tiap pekan)', D.m1], ['Toko M2 (2 pekan sekali)', D.m2], ['Kunjungan per pekan', +D.kunj.toFixed(1)], [],
+      ['2. Kemampuan 1 salesman per hari'], ['Berangkat dari kantor', fmt(c.start)], ['Check-in terakhir maks', fmt(c.lastCheckin)], ['Istirahat rata-rata per hari (menit)', +c.restAvg.toFixed(1)], ['Waktu di toko (menit)', c.svc], ['Sumber jarak', c.roadReal ? 'Jalan sebenarnya dari peta (OSRM)' : 'Garis lurus × ' + c.roadFactor], [],
+      ['3. Hari kerja salesman yang dibutuhkan per pekan, per zona'],
+      ['Zona', 'Toko', 'M1', 'M2', 'Kunjungan per pekan', 'Depo → toko pertama (menit)', 'Waktu per toko (menit)', 'Kemampuan menurut jam (toko/hari)', 'Maks zona (toko/hari)', 'Kemampuan dipakai (toko/hari)', 'Hari kerja dibutuhkan per pekan']];
+    D.Z.filter(z => z.toko).forEach(z => rowsD.push([z.z, z.toko, z.m1, z.m2, +z.kunj.toFixed(1), +z.tFirst.toFixed(0), +z.perToko.toFixed(1), +z.capJam.toFixed(1), z.capZona, +z.capPakai.toFixed(1), +z.hari.toFixed(2)]));
+    rowsD.push(['Total', D.toko, D.m1, D.m2, +D.kunj.toFixed(1), '', '', '', '', +(D.hari ? D.kunj / D.hari : 0).toFixed(1), +D.hari.toFixed(2)], [],
+      ['4. Jumlah salesman'], ['Hari kerja per salesman per pekan', c.days], ['Kebutuhan (hari kerja dibutuhkan ÷ hari kerja per salesman)', +D.need.toFixed(2)], ['Saran (dibulatkan ke atas + cadangan 5%)', D.n], ['Dipakai di JKS ini', R.cfg.nSales], [],
+      ['Catatan', 'Kemampuan menurut jam = 1 + (waktu kerja − istirahat − perjalanan depo ke toko pertama) ÷ waktu per toko; lalu dibatasi maksimal toko per hari sesuai zona. Angka saran perlu dicek dengan menyusun sungguhan (tombol "Cari jumlah yang pas").']);
+    const wsD = XLSX.utils.aoa_to_sheet(rowsD); wsD['!cols'] = [{ wch: 52 }, { wch: 12 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 12 }, { wch: 16 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, wsD, 'Dasar Jumlah Salesman');
+  } catch (e) { console.error(e); }
   // urutan sheet: satu baris per toko dulu, jadwal per kunjungan sesudahnya
   const first = ['JKS per Toko', 'Format Upload Sistem'].filter(n => wb.SheetNames.includes(n));
   wb.SheetNames = first.concat(wb.SheetNames.filter(n => !first.includes(n)));
